@@ -85,20 +85,16 @@ import hashlib
 import json
 import os
 import re
-import smtplib
-import ssl
 import sys
 from datetime import datetime, timezone
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
-from email.mime.image import MIMEImage
-from email.mime.application import MIMEApplication
 from html import escape
 
 import certifi
 import requests
 import urllib3
 from bs4 import BeautifulSoup
+
+import botkit
 
 # Only silences the warning when ALLOW_INSECURE_SSL_FALLBACK is actually
 # used (see fetch_page) - the fallback path itself already prints its own
@@ -449,29 +445,11 @@ def fetch_page(url):
     run, an occasional slow response from one of them is expected, and a
     single timeout shouldn't take down that whole section of the email.
     """
-    for attempt, timeout in enumerate((15, 30), start=1):
-        try:
-            resp = requests.get(url, headers=HEADERS, timeout=timeout, verify=certifi.where())
-            resp.raise_for_status()
-            return resp.text
-        except requests.exceptions.SSLError as e:
-            print(f"  TLS verification failed with certifi's CA bundle: {e}", file=sys.stderr)
-            if not ALLOW_INSECURE_SSL_FALLBACK:
-                print(
-                    "  Set ALLOW_INSECURE_SSL_FALLBACK=true to retry without verification "
-                    "as a last resort (see README troubleshooting section first).",
-                    file=sys.stderr,
-                )
-                raise
-            print("  ALLOW_INSECURE_SSL_FALLBACK=true - retrying with TLS verification disabled.", file=sys.stderr)
-            resp = requests.get(url, headers=HEADERS, timeout=timeout, verify=False)
-            resp.raise_for_status()
-            return resp.text
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-            if attempt == 1:
-                print(f"  {url} - {e} - retrying once with a longer timeout ({timeout + 15}s)...", file=sys.stderr)
-                continue
-            raise
+    return botkit.http_get(
+        url, headers=HEADERS, timeout=[15, 30], attempts=2, wait=0,
+        retry_status=lambda status: False,
+        verify=certifi.where(), insecure_fallback=ALLOW_INSECURE_SSL_FALLBACK,
+    ).text
 
 
 def parse_comparison_tables(html):
@@ -2739,16 +2717,8 @@ def cmd_recap_generate(period):
 
 
 def cmd_recap_send():
-    sender = os.environ.get("GMAIL_ADDRESS")
-    app_password = os.environ.get("GMAIL_APP_PASSWORD")
-    recipient = os.environ.get("GOLD_RECIPIENT")
-
-    missing = [name for name, val in [
-        ("GMAIL_ADDRESS", sender), ("GMAIL_APP_PASSWORD", app_password), ("GOLD_RECIPIENT", recipient),
-    ] if not val]
-    if missing:
-        print(f"Missing required environment variables: {', '.join(missing)}", file=sys.stderr)
-        sys.exit(1)
+    sender, app_password, recipient = botkit.require_env(
+        "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "GOLD_RECIPIENT")
 
     meta_path = os.path.join(RECAP_DIR, "meta.json")
     if not os.path.exists(meta_path):
@@ -2760,51 +2730,23 @@ def cmd_recap_send():
         print("Nothing to send.")
         return
 
-    with open(os.path.join(RECAP_DIR, "subject.txt")) as f:
-        subject = f.read()
-    with open(os.path.join(RECAP_DIR, "body.html")) as f:
-        html_body = f.read()
-    with open(os.path.join(RECAP_DIR, "body.txt")) as f:
-        text_body = f.read()
-
-    msg = MIMEMultipart()
-    msg["Subject"] = subject
-    msg["From"] = sender
-    msg["To"] = recipient
-
-    alt = MIMEMultipart("alternative")
-    alt.attach(MIMEText(text_body, "plain"))
-    alt.attach(MIMEText(html_body, "html"))
-    msg.attach(alt)
-
+    draft = botkit.read_draft(RECAP_DIR)
+    attachments = []
     csv_path = os.path.join(RECAP_DIR, "history.csv")
     if os.path.exists(csv_path):
         with open(csv_path, "rb") as f:
-            attachment = MIMEApplication(f.read(), _subtype="csv")
-        attachment.add_header("Content-Disposition", "attachment", filename="gold_silver_price_history.csv")
-        msg.attach(attachment)
+            attachments.append(("gold_silver_price_history.csv", f.read(), "csv"))
 
-    context = ssl.create_default_context()
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
-        server.login(sender, app_password)
-        server.send_message(msg)
+    msg = botkit.build_email(draft["subject"], sender, recipient, draft["text"], draft["html"],
+                             attachments=attachments, outer="mixed")
+    botkit.send_email(msg, sender, app_password)
 
     print(f"Sent recap to {recipient}!")
 
 
 def cmd_send():
-    sender = os.environ.get("GMAIL_ADDRESS")
-    app_password = os.environ.get("GMAIL_APP_PASSWORD")
-    recipient = os.environ.get("GOLD_RECIPIENT")
-
-    missing = [name for name, val in [
-        ("GMAIL_ADDRESS", sender),
-        ("GMAIL_APP_PASSWORD", app_password),
-        ("GOLD_RECIPIENT", recipient),
-    ] if not val]
-    if missing:
-        print(f"Missing required environment variables: {', '.join(missing)}", file=sys.stderr)
-        sys.exit(1)
+    sender, app_password, recipient = botkit.require_env(
+        "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD", "GOLD_RECIPIENT")
 
     meta_path = os.path.join(EMAIL_DIR, "meta.json")
     if not os.path.exists(meta_path):
@@ -2817,33 +2759,16 @@ def cmd_send():
         print("Nothing to send this run (unchanged prices, or generate found no rows).")
         return
 
-    with open(os.path.join(EMAIL_DIR, "subject.txt")) as f:
-        subject = f.read()
-    with open(os.path.join(EMAIL_DIR, "body.html")) as f:
-        html_body = f.read()
-    with open(os.path.join(EMAIL_DIR, "body.txt")) as f:
-        text_body = f.read()
+    draft = botkit.read_draft(EMAIL_DIR)
 
     # "related" wraps the text/html alternative part plus the inline chart
     # image (if generate produced one), so <img src="cid:pricechart"> in
     # the HTML resolves to the attached image rather than a broken link.
-    msg = MIMEMultipart("related")
-    msg["Subject"] = subject
-    msg["From"] = sender
-    msg["To"] = recipient
-
-    alt = MIMEMultipart("alternative")
-    alt.attach(MIMEText(text_body, "plain"))
-    alt.attach(MIMEText(html_body, "html"))
-    msg.attach(alt)
-
+    images = []
     chart_path = os.path.join(EMAIL_DIR, "chart.png")
     if meta.get("has_chart") and os.path.exists(chart_path):
         with open(chart_path, "rb") as f:
-            img = MIMEImage(f.read())
-        img.add_header("Content-ID", "<pricechart>")
-        img.add_header("Content-Disposition", "inline", filename="chart.png")
-        msg.attach(img)
+            images.append(("pricechart", f.read(), "chart.png"))
 
     # Product-type icons (gold bar/ring, silver bar, jewelry) - baked-in
     # base64 constants, not fetched from anywhere, so this never fails.
@@ -2854,15 +2779,11 @@ def cmd_send():
         "jewelry": ICON_JEWELRY_B64,
     }
     for name, b64 in icons.items():
-        img = MIMEImage(base64.b64decode(b64))
-        img.add_header("Content-ID", f"<icon_{name}>")
-        img.add_header("Content-Disposition", "inline", filename=f"{name}.png")
-        msg.attach(img)
+        images.append((f"icon_{name}", base64.b64decode(b64), f"{name}.png"))
 
-    context = ssl.create_default_context()
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context) as server:
-        server.login(sender, app_password)
-        server.send_message(msg)
+    msg = botkit.build_email(draft["subject"], sender, recipient, draft["text"], draft["html"],
+                             inline_images=images, outer="related")
+    botkit.send_email(msg, sender, app_password)
 
     print(f"Sent to {recipient}!")
 
