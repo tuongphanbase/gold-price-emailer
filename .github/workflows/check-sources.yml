@@ -1,0 +1,67 @@
+name: Check sources
+
+# Fetches every source page the bot reads (no email, no secrets) and checks
+# the bot still understands them, so a site that changes its layout turns
+# this red before the bot sends a wrong or empty email.
+# Run it by hand with "save" ticked to replace the saved copies in
+# tests/fixtures/sources/ that the offline tests use.
+on:
+  schedule:
+    - cron: "17 0 * * *"
+  workflow_dispatch:
+    inputs:
+      save:
+        description: "Save these pages as the new test samples"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-sources
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Fetch the source pages
+        run: python tools/capture_sources.py --out "$RUNNER_TEMP/fresh"
+      - name: Check the bot still reads them
+        env:
+          SOURCE_SAMPLES_DIR: ${{ runner.temp }}/fresh
+        run: python -m unittest -v tests.test_source_samples
+      - name: Save them as the test samples
+        if: ${{ inputs.save }}
+        run: |
+          rm -rf tests/fixtures/sources
+          mkdir -p tests/fixtures
+          cp -r "$RUNNER_TEMP/fresh" tests/fixtures/sources
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A tests/fixtures/sources
+          git diff --cached --quiet && exit 0
+          git commit -m "Save fresh source page samples for the tests"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1
+      - name: Keep the pages that failed for a closer look
+        if: ${{ failure() && inputs.save }}
+        run: |
+          git fetch origin main
+          git checkout -B source-samples-failed origin/main
+          rm -rf tests/fixtures/sources
+          mkdir -p tests/fixtures
+          cp -r "$RUNNER_TEMP/fresh" tests/fixtures/sources
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A tests/fixtures/sources
+          git commit -m "Source pages that failed the check" || exit 0
+          git push -f origin source-samples-failed

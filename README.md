@@ -349,3 +349,7 @@ Schedule it yourself with cron (`crontab -e`):
 ```
 */30 * * * * cd /path/to/gold-price-emailer && /usr/bin/python3 gold_price_emailer.py generate && /usr/bin/python3 gold_price_emailer.py send >> gold_emailer.log 2>&1
 ```
+
+## Saved source pages
+
+`tests/fixtures/sources/` holds saved copies of the real pages the bot reads, and `tests/test_source_samples.py` checks the bot still reads them, offline, on every push. The **Check sources** workflow fetches fresh copies every day (no email, no secrets) and turns red when a site changes its layout, before the bot sends a wrong or empty email. Run it by hand with **save** ticked to replace the saved copies; `python tools/capture_sources.py` does the same locally.
