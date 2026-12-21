@@ -2367,6 +2367,16 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
     return "\n".join(lines)
 
 
+def report_status(level, message):
+    """
+    Leave a note for the emailer dashboard: a GitHub Actions annotation
+    titled "bot-status". Use "error" when the run got nothing and sent no
+    email, "warning" when it sent an email but some sources failed.
+    """
+    text = " ".join(str(message).split()).replace("%", "%25")
+    print(f"::{level} title=bot-status::{text}", flush=True)
+
+
 def resolve_timestamp():
     timezone_name = os.environ.get("TIMEZONE", "Asia/Ho_Chi_Minh")
     try:
@@ -2388,6 +2398,7 @@ def cmd_generate():
         summary_tables = fetch_summary()
     except requests.RequestException as e:
         print(f"Failed to fetch summary page: {e}", file=sys.stderr)
+        report_status("error", f"Không tải được trang giá vàng ({e}), không gửi email.")
         sys.exit(1)
     summary_rows = sum(len(rows) for rows in summary_tables)
     print(f"Summary: parsed {len(summary_tables)} table(s), {summary_rows} row(s).")
@@ -2398,6 +2409,12 @@ def cmd_generate():
     print(f"Details: {len(details) - len(failed)}/{len(details)} sellers OK, {detail_rows} total row(s).")
     if failed:
         print(f"  Failed sellers this run: {', '.join(failed)}", file=sys.stderr)
+    if summary_rows == 0 and detail_rows == 0:
+        print("No gold price rows at all this run - not sending an empty email.", file=sys.stderr)
+        report_status("error", "Không lấy được giá vàng nào (0 dòng), không gửi email.")
+        with open(os.path.join(EMAIL_DIR, "meta.json"), "w") as f:
+            json.dump({"send": False, "summary_rows": 0, "detail_rows": 0}, f)
+        return
 
     print(f"Fetching silver prices {SILVER_URL} ...")
     silver = fetch_silver()
@@ -2450,6 +2467,8 @@ def cmd_generate():
 
     source_health = compute_source_health(details, silver, silver_details, world_gold, vcb_rate)
     print(f"Source health: {source_health['ok_count']}/{source_health['total']} OK.")
+    if source_health["failures"]:
+        report_status("warning", f"{len(source_health['failures'])}/{source_health['total']} nguồn lỗi: {', '.join(source_health['failures'])}.")
 
     if COMMENTARY_ENABLED:
         print(f"Generating AI commentary ({COMMENTARY_MODEL}) ...")
