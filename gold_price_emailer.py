@@ -88,7 +88,7 @@ import re
 import smtplib
 import ssl
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.image import MIMEImage
@@ -274,7 +274,7 @@ def load_last_hash(path=STATE_FILE):
 def save_last_hash(price_hash, path=STATE_FILE):
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as f:
-        json.dump({"hash": price_hash, "updated": datetime.utcnow().isoformat() + "Z"}, f)
+        json.dump({"hash": price_hash, "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}, f)
 
 
 def hash_data(data):
