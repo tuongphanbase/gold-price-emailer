@@ -1,0 +1,182 @@
+{
+ "captured_at": "2026-12-21T09:54:23Z",
+ "checks": {
+  "Silver (giahanghoa.net and brand pages)": {
+   "error": null,
+   "requests": [
+    "GET https://giahanghoa.net/gia-bac",
+    "GET https://giabac.phuquygroup.vn/",
+    "GET https://giabac.ancarat.com/"
+   ],
+   "seconds": 3.1,
+   "status": "answered"
+  },
+  "Vietcombank USD rate (tygiausd.org)": {
+   "error": null,
+   "requests": [
+    "GET https://tygiausd.org/nganhang/vietcombank"
+   ],
+   "seconds": 1.1,
+   "status": "answered"
+  },
+  "World gold price (giavang.org)": {
+   "error": null,
+   "requests": [
+    "GET https://giavang.org/the-gioi/"
+   ],
+   "seconds": 0.7,
+   "status": "answered"
+  },
+  "giavang.org seller pages": {
+   "error": null,
+   "requests": [
+    "GET https://giavang.org/trong-nuoc/sjc/",
+    "GET https://giavang.org/trong-nuoc/doji/",
+    "GET https://giavang.org/trong-nuoc/pnj/",
+    "GET https://giavang.org/trong-nuoc/bao-tin-minh-chau/",
+    "GET https://giavang.org/trong-nuoc/bao-tin-manh-hai/",
+    "GET https://giavang.org/trong-nuoc/phu-quy/",
+    "GET https://giavang.org/trong-nuoc/mi-hong/",
+    "GET https://giavang.org/trong-nuoc/ngoc-tham/"
+   ],
+   "seconds": 6.6,
+   "status": "answered"
+  },
+  "giavang.org summary": {
+   "error": null,
+   "requests": [
+    "GET https://giavang.org/"
+   ],
+   "seconds": 0.8,
+   "status": "answered"
+  }
+ },
+ "responses": {
+  "GET https://giabac.ancarat.com/": {
+   "encoding": "utf-8",
+   "file": "012-giabac-ancarat-com.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "status": 200,
+   "url": "https://giabac.ancarat.com/"
+  },
+  "GET https://giabac.phuquygroup.vn/": {
+   "encoding": "utf-8",
+   "file": "011-giabac-phuquygroup-vn.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "status": 200,
+   "url": "https://giabac.phuquygroup.vn/"
+  },
+  "GET https://giahanghoa.net/gia-bac": {
+   "encoding": "utf-8",
+   "file": "010-giahanghoa-net-gia-bac.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "status": 200,
+   "url": "https://giahanghoa.net/gia-bac"
+  },
+  "GET https://giavang.org/": {
+   "encoding": "UTF-8",
+   "file": "001-giavang-org.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/"
+  },
+  "GET https://giavang.org/the-gioi/": {
+   "encoding": "UTF-8",
+   "file": "013-giavang-org-the-gioi.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/the-gioi/"
+  },
+  "GET https://giavang.org/trong-nuoc/bao-tin-manh-hai/": {
+   "encoding": "UTF-8",
+   "file": "006-giavang-org-trong-nuoc-bao-tin-manh-hai.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/bao-tin-manh-hai/"
+  },
+  "GET https://giavang.org/trong-nuoc/bao-tin-minh-chau/": {
+   "encoding": "UTF-8",
+   "file": "005-giavang-org-trong-nuoc-bao-tin-minh-chau.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/bao-tin-minh-chau/"
+  },
+  "GET https://giavang.org/trong-nuoc/doji/": {
+   "encoding": "UTF-8",
+   "file": "003-giavang-org-trong-nuoc-doji.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/doji/"
+  },
+  "GET https://giavang.org/trong-nuoc/mi-hong/": {
+   "encoding": "UTF-8",
+   "file": "008-giavang-org-trong-nuoc-mi-hong.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/mi-hong/"
+  },
+  "GET https://giavang.org/trong-nuoc/ngoc-tham/": {
+   "encoding": "UTF-8",
+   "file": "009-giavang-org-trong-nuoc-ngoc-tham.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/ngoc-tham/"
+  },
+  "GET https://giavang.org/trong-nuoc/phu-quy/": {
+   "encoding": "UTF-8",
+   "file": "007-giavang-org-trong-nuoc-phu-quy.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/phu-quy/"
+  },
+  "GET https://giavang.org/trong-nuoc/pnj/": {
+   "encoding": "UTF-8",
+   "file": "004-giavang-org-trong-nuoc-pnj.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/pnj/"
+  },
+  "GET https://giavang.org/trong-nuoc/sjc/": {
+   "encoding": "UTF-8",
+   "file": "002-giavang-org-trong-nuoc-sjc.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=UTF-8"
+   },
+   "status": 200,
+   "url": "https://giavang.org/trong-nuoc/sjc/"
+  },
+  "GET https://tygiausd.org/nganhang/vietcombank": {
+   "encoding": "utf-8",
+   "file": "014-tygiausd-org-nganhang-vietcombank.html.gz",
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "status": 200,
+   "url": "https://tygiausd.org/nganhang/vietcombank"
+  }
+ }
+}
