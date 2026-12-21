@@ -287,6 +287,21 @@ def _parse_vnd_number(s):
     return int(digits) if digits else None
 
 
+def _gold_to_dong(n):
+    """Gold price per lượng in đồng.
+
+    giavang.org quotes gold in nghìn đồng/lượng ("135.500" means
+    135,500,000 đ), while the world-price page converts to full đồng
+    ("... có giá là 1xx.xxx.xxx VNĐ"). Mixing the two made the
+    domestic-vs-world gap, the chart axis and the portfolio value wrong
+    by a factor of 1000. A lượng of gold costs far more than 10 million
+    đồng, so anything below that must be in thousands.
+    """
+    if n is None:
+        return None
+    return n * 1000 if n < 10_000_000 else n
+
+
 def build_today_snapshot(summary_tables, silver):
     """
     Build today's price snapshot for history tracking: sell ("Bán ra")
@@ -318,20 +333,38 @@ def load_history(path=PRICE_HISTORY_FILE):
     if not os.path.exists(path):
         return {}
     try:
-        with open(path) as f:
-            return json.load(f)
+        with open(path, encoding="utf-8") as f:
+            history = json.load(f)
     except (json.JSONDecodeError, OSError) as e:
         print(f"  could not read {path} ({e}) — starting with empty price history", file=sys.stderr)
         return {}
+    # Silver labels saved before the icon-text fix carry "open_in_new";
+    # rename them so today's clean labels still find their own history.
+    for snap in history.values():
+        if isinstance(snap, dict) and isinstance(snap.get("silver"), dict):
+            snap["silver"] = {_strip_icon_words(k): v for k, v in snap["silver"].items()}
+    return history
 
 
 def save_history(history, today_str, today_snapshot, path=PRICE_HISTORY_FILE):
     history = dict(history)
+    # The workflow runs many times a day and each run overwrites today's
+    # entry. If one run fails to fetch a whole section (gold summary page
+    # or silver page down), keep the figures an earlier run saved today
+    # instead of wiping them out.
+    earlier = history.get(today_str) or {}
+    today_snapshot = dict(today_snapshot)
+    has_gold = any((today_snapshot.get("gold") or {}).values())  # {table_key: {label: price}}
+    has_silver = bool(today_snapshot.get("silver"))                 # {label: price}
+    if not has_gold and earlier.get("gold"):
+        today_snapshot["gold"] = earlier["gold"]
+    if not has_silver and earlier.get("silver"):
+        today_snapshot["silver"] = earlier["silver"]
     history[today_str] = today_snapshot
     cutoff = (datetime.strptime(today_str, "%Y-%m-%d") - _timedelta(days=HISTORY_MAX_DAYS)).strftime("%Y-%m-%d")
     history = {d: snap for d, snap in history.items() if d >= cutoff}
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False)
     return history
 
@@ -521,6 +554,30 @@ def _clean_change_text(s):
     return cleaned.strip() or None
 
 
+# Words that icon fonts (Material Icons / Material Symbols) render as a
+# glyph. In the raw HTML they are plain text, so get_text() picks them up:
+# giahanghoa.net puts an "open_in_new" link icon in every brand cell,
+# which leaked into every silver label ("Phú Quý - open_in_new BẠC ...").
+_ICON_WORDS_RE = re.compile(
+    r"\b(?:open_in_new|north_east|arrow_outward|"
+    r"trending_(?:up|down|flat)|arrow_(?:upward|downward|drop_up|drop_down|right|forward))\b"
+)
+
+
+def _strip_icon_words(s):
+    """'Phú Quý open_in_new BẠC MIẾNG' -> 'Phú Quý BẠC MIẾNG'."""
+    return re.sub(r"\s+", " ", _ICON_WORDS_RE.sub(" ", s or "")).strip()
+
+
+def _drop_icon_elements(soup):
+    """Remove icon-font elements (class names like material-icons,
+    material-symbols-outlined) so their ligature text never reaches
+    get_text(). _strip_icon_words is the fallback for icons marked up
+    some other way."""
+    for el in soup.find_all(class_=re.compile(r"material-(?:icons|symbols)")):
+        el.decompose()
+
+
 def parse_silver_table(html):
     """
     Parse giahanghoa.net's silver comparison table into a list of
@@ -539,6 +596,7 @@ def parse_silver_table(html):
     stays purely history-based.
     """
     soup = BeautifulSoup(html, "html.parser")
+    _drop_icon_elements(soup)
     rows_out = []
     header_names = {"Thương hiệu", "Mua vào", "Bán ra", "Biến động 24h"}
     for table in soup.find_all("table"):
@@ -556,7 +614,7 @@ def parse_silver_table(html):
                 continue
             if len(cells) < 3 or not _looks_like_price(cells[1]):
                 continue
-            brand, product = _split_brand_product(cells[0])
+            brand, product = _split_brand_product(_strip_icon_words(cells[0]))
             change_24h_raw = cells[change_idx] if change_idx is not None and change_idx < len(cells) else None
             change_24h = _clean_change_text(change_24h_raw)
             rows_out.append({
@@ -620,7 +678,7 @@ def parse_generic_price_table(html):
                 continue
             if len(cells) <= max(buy_idx, sell_idx):
                 continue
-            product, buy, sell = cells[0], cells[buy_idx], cells[sell_idx]
+            product, buy, sell = _strip_icon_words(cells[0]), cells[buy_idx], cells[sell_idx]
             if not product or not _looks_like_price(buy):
                 continue  # section-header row or malformed row
             rows_out.append({"product": product, "buy": buy, "sell": sell})
@@ -789,10 +847,10 @@ def compute_domestic_world_gap(summary_tables, world_gold):
         return []
     if not summary_tables:
         return []
-    world_vnd = world_gold["data"]["vnd_per_luong"]
+    world_vnd = _gold_to_dong(world_gold["data"]["vnd_per_luong"])
     rows = []
     for r in summary_tables[0]:  # table 0 = gold bars, per SUMMARY_TABLE_LABELS
-        domestic_sell = _parse_vnd_number(r["sell"])
+        domestic_sell = _gold_to_dong(_parse_vnd_number(r["sell"]))
         if domestic_sell is None:
             continue
         rows.append({
@@ -919,7 +977,7 @@ def generate_price_chart(history, today_str, path):
 
     fig, ax1 = plt.subplots(figsize=(7, 3.2), dpi=120)
     xs = [datetime.strptime(d, "%Y-%m-%d") for d, _ in gold_series]
-    ys = [v / 1_000_000 for _, v in gold_series]  # triệu đồng/lượng
+    ys = [_gold_to_dong(v) / 1_000_000 for _, v in gold_series]  # triệu đồng/lượng
     ax1.plot(xs, ys, color="#b8860b", marker="o", markersize=3, label="SJC (vàng, triệu đ/lượng)")
     ax1.set_ylabel("Vàng SJC (triệu đ/lượng)", color="#b8860b")
     ax1.tick_params(axis="y", labelcolor="#b8860b")
@@ -1007,7 +1065,7 @@ def compute_holdings(holdings_config, summary_tables, silver_rows):
     gold_prices = {}
     if summary_tables:
         for r in summary_tables[0]:
-            price = _parse_vnd_number(r["sell"])
+            price = _gold_to_dong(_parse_vnd_number(r["sell"]))
             if price is not None:
                 gold_prices[r["label"]] = price
 
@@ -1024,6 +1082,8 @@ def compute_holdings(holdings_config, summary_tables, silver_rows):
         if not label or amount is None or buy_price is None:
             continue
         current_price = (gold_prices if kind == "gold" else silver_prices).get(label)
+        if kind == "gold":
+            buy_price = _gold_to_dong(buy_price)  # accept either 140000000 or 140000
         if current_price is None:
             items.append({"label": label, "matched": False})
             continue
@@ -1044,7 +1104,7 @@ def compute_holdings(holdings_config, summary_tables, silver_rows):
     }
 
 
-def compute_source_health(details, silver, silver_details, world_gold, vcb_rate):
+def compute_source_health(details, silver, silver_details, world_gold, vcb_rate, summary_tables=None):
     """
     One-line-per-source summary of what fetched successfully this run,
     so a partial failure is visible in the email itself rather than only
@@ -1052,6 +1112,10 @@ def compute_source_health(details, silver, silver_details, world_gold, vcb_rate)
     "failures": [label, ...]}.
     """
     checks = []
+    if summary_tables is not None:
+        # The gold summary table feeds the headline, history, gap and
+        # portfolio; an empty parse used to leave the banner at "all OK".
+        checks.append(("Vàng - tổng hợp", any(summary_tables)))
     for name, info in details.items():
         checks.append((f"Vàng - {name}", "error" not in info))
     checks.append(("Bạc - tổng hợp", "rows" in silver))
@@ -1076,9 +1140,9 @@ def build_commentary_input(summary_tables, silver, world_gold, gap_rows, big_mov
     data = {}
     if summary_tables:
         sjc = next((r for r in summary_tables[0] if r["label"] == "SJC"), None)
-        if sjc:
-            data["vang_sjc_ban_ra"] = sjc["sell"]
-            data["vang_sjc_mua_vao"] = sjc["buy"]
+        if sjc:  # in đồng/lượng, same unit as the gap figure below
+            data["vang_sjc_ban_ra"] = _gold_to_dong(_parse_vnd_number(sjc["sell"]))
+            data["vang_sjc_mua_vao"] = _gold_to_dong(_parse_vnd_number(sjc["buy"]))
     if "data" in world_gold:
         d = world_gold["data"]
         data["gia_the_gioi_usd_oz"] = round(d["xau_usd"], 2)
@@ -1664,7 +1728,9 @@ def _price_spread_note(rows, sell_key="sell"):
     cheapest and most expensive seller's sell price. Returns "" if fewer
     than 2 rows have a parseable price (nothing to compare).
     """
-    prices = [(r["label"], _parse_vnd_number(r[sell_key])) for r in rows]
+    # Only used for the gold summary tables, which are in nghìn đồng/lượng;
+    # convert so the "... đ" figure below really is in đồng.
+    prices = [(r["label"], _gold_to_dong(_parse_vnd_number(r[sell_key]))) for r in rows]
     prices = [(label, p) for label, p in prices if p is not None]
     if len(prices) < 2:
         return ""
@@ -2087,6 +2153,8 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
         (r["sell"] for r in (summary_tables[0] if summary_tables else []) if r["label"] == "SJC"),
         None,
     )
+    sjc_sell_dong = _gold_to_dong(_parse_vnd_number(sjc_sell))
+    sjc_sell = _format_vnd(sjc_sell_dong) if sjc_sell_dong else None
     world_price_str = (
         f"{world_gold['data']['xau_usd']:,.0f} USD/oz" if "data" in world_gold else "N/A"
     )
@@ -2443,7 +2511,7 @@ def cmd_generate():
     portfolio = compute_holdings(HOLDINGS, summary_tables, silver.get("rows", []))
     print(f"Portfolio: {len(portfolio['items'])} holding(s) configured.")
 
-    source_health = compute_source_health(details, silver, silver_details, world_gold, vcb_rate)
+    source_health = compute_source_health(details, silver, silver_details, world_gold, vcb_rate, summary_tables)
     print(f"Source health: {source_health['ok_count']}/{source_health['total']} OK.")
     if source_health["failures"]:
         report_status("warning", f"{len(source_health['failures'])}/{source_health['total']} nguồn lỗi: {', '.join(source_health['failures'])}.")

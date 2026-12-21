@@ -141,8 +141,9 @@ plus a total:
 - `kind` is `"gold"` or `"silver"`.
 - `amount` is in whatever unit the source quotes that item in (usually
   lượng for gold, lượng/kg depending on the silver product).
-- `buy_price` is your cost basis per unit, same currency/unit as the
-  source's price.
+- `buy_price` is your cost basis per unit, in đồng. For gold you may also
+  give it in nghìn đồng (e.g. `140000`, as giavang.org quotes it); the
+  email converts gold prices to đồng/lượng before comparing.
 
 Leave `HOLDINGS_JSON` unset to skip this section (it'll show a small
 "not configured" note instead).
