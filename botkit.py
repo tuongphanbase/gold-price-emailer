@@ -1,4 +1,4 @@
-# botkit-sha256: 2e693e7acfc280e94ea35f971f49b93e1bad9f38894421610a927b4cfa27fc10
+# botkit-sha256: 1a1608fa2d49be60c5fecb4e3515286b740526bd46529e8af8b70fbac492866b
 """botkit: the helpers every emailer bot needs, kept in one file.
 
 The original lives in tuongphanbase/emailer-dashboard (botkit.py). Every bot
@@ -192,8 +192,8 @@ def send_email(msg, sender, password, recipients=None, *, attempts=3, wait=10,
             _log(f"SMTP connect/login failed ({e}); retrying in {delay}s...")
             time.sleep(delay)
             continue
-        with server:
-            return server.send_message(msg, from_addr=sender, to_addrs=recipients)
+        with server as connection:
+            return connection.send_message(msg, from_addr=sender, to_addrs=recipients)
 
 
 def _close_quietly(server):
