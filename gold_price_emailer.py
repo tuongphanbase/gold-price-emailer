@@ -94,6 +94,7 @@ import requests
 import urllib3
 from bs4 import BeautifulSoup
 
+import botchart
 import botkit
 
 # Only silences the warning when ALLOW_INSECURE_SSL_FALLBACK is actually
@@ -938,64 +939,46 @@ def compute_big_moves(price_changes, threshold_pct=ALERT_THRESHOLD_PCT, watchlis
     return flagged
 
 
-def generate_price_chart(history, today_str, path):
-    """
-    Render a simple line chart of SJC gold-bars sell price and, if
-    present, the first silver item's sell price, over whatever history is
-    available (up to HISTORY_MAX_DAYS). Writes a PNG to `path` and
-    returns True, or returns False (writing nothing) if there are fewer
-    than 2 days of history to plot - a single point isn't a chart.
+CHART_DAYS = 90
+# What the chart shows when WATCHLIST is empty: (table in the history, label, title).
+CHART_GOLD = [
+    ("table_0", "SJC", "Vàng miếng SJC (lượng)"),
+    ("table_1", "SJC", "Nhẫn trơn SJC (lượng)"),
+    ("table_1", "Bảo Tín Minh Châu", "Nhẫn trơn BTMC (lượng)"),
+]
+CHART_MAX_PANELS = 6
 
-    Matplotlib runs with the non-interactive "Agg" backend since this is
-    a headless CI environment with no display.
+
+def build_chart_panels(history, today_str, watchlist=None):
+    """
+    The small charts for the email, one per item, from the saved daily sell
+    prices of the last CHART_DAYS days. Watched items come first, then the
+    usual ones: SJC bars, plain rings, and the first silver item (usually
+    the 1 kg bar). Items with fewer than 2 days of history are left out.
     """
     dates = sorted(d for d in history if d <= today_str)
-    if len(dates) < 2:
-        return False
 
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    import matplotlib.dates as mdates
+    def gold(table, label, title):
+        points = [(d, _gold_to_dong((history[d].get("gold") or {}).get(table, {}).get(label))) for d in dates]
+        return botchart.panel(title, points, unit="đ", days=CHART_DAYS, today=today_str)
 
-    gold_series = []
-    silver_label, silver_series = None, []
-    for d in dates:
-        snap = history[d]
-        sjc_sell = snap.get("gold", {}).get("table_0", {}).get("SJC")
-        if sjc_sell is not None:
-            gold_series.append((d, sjc_sell))
-        if silver_label is None and snap.get("silver"):
-            silver_label = next(iter(snap["silver"]))
-        if silver_label is not None:
-            sv = snap.get("silver", {}).get(silver_label)
-            if sv is not None:
-                silver_series.append((d, sv))
+    def silver(label):
+        points = [(d, (history[d].get("silver") or {}).get(label)) for d in dates]
+        brand, dash, product = label.partition(" - ")
+        return botchart.panel(product if dash else label, points, unit="đ", days=CHART_DAYS, today=today_str,
+                              detail=brand if dash else "")
 
-    if not gold_series:
-        return False
-
-    fig, ax1 = plt.subplots(figsize=(7, 3.2), dpi=120)
-    xs = [datetime.strptime(d, "%Y-%m-%d") for d, _ in gold_series]
-    ys = [_gold_to_dong(v) / 1_000_000 for _, v in gold_series]  # triệu đồng/lượng
-    ax1.plot(xs, ys, color="#b8860b", marker="o", markersize=3, label="SJC (vàng, triệu đ/lượng)")
-    ax1.set_ylabel("Vàng SJC (triệu đ/lượng)", color="#b8860b")
-    ax1.tick_params(axis="y", labelcolor="#b8860b")
-    ax1.xaxis.set_major_formatter(mdates.DateFormatter("%d/%m"))
-
-    if silver_series and silver_label:
-        ax2 = ax1.twinx()
-        sx = [datetime.strptime(d, "%Y-%m-%d") for d, _ in silver_series]
-        sy = [v / 1000 for _, v in silver_series]  # nghìn đồng
-        ax2.plot(sx, sy, color="#888", marker="o", markersize=3, linestyle="--", label=f"{silver_label} (bạc, nghìn đ)")
-        ax2.set_ylabel(f"{silver_label} (nghìn đ)", color="#888")
-        ax2.tick_params(axis="y", labelcolor="#888")
-
-    fig.autofmt_xdate()
-    fig.tight_layout()
-    fig.savefig(path, format="png")
-    plt.close(fig)
-    return True
+    panels = {}
+    for label in watchlist or []:
+        for table, kind in (("table_0", "miếng"), ("table_1", "nhẫn")):
+            panels.setdefault((table, label), gold(table, label, f"{label} ({kind})"))
+        panels.setdefault(("silver", label), silver(label))
+    for table, label, title in CHART_GOLD:
+        panels.setdefault((table, label), gold(table, label, title))
+    silver_label = next((k for d in reversed(dates) for k in (history[d].get("silver") or {})), None)
+    if silver_label:
+        panels.setdefault(("silver", silver_label), silver(silver_label))
+    return botchart.enough(panels.values())[:CHART_MAX_PANELS]
 
 
 def compute_extremes(history, today_str, today_snapshot):
@@ -1654,14 +1637,16 @@ def _table_open(headers, aligns, tint):
         f"color:{COLOR_MUTED};border-bottom:1px solid {COLOR_BORDER};'>{h}</th>"
         for h, a in zip(headers, aligns)
     )
+    # Wider than a phone: the table scrolls sideways instead of shrinking the whole email.
     return (
+        "<div style='overflow-x:auto;-webkit-overflow-scrolling:touch;'>"
         f"<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" "
         f"style=\"border-collapse:collapse;width:100%;font-family:{FONT_STACK};font-size:13.5px;\">"
         f"<thead><tr style='background:#F7F8FA;'>{ths}</tr></thead><tbody>"
     )
 
 
-_TABLE_CLOSE = "</tbody></table>"
+_TABLE_CLOSE = "</tbody></table></div>"
 _TD = "padding:8px 12px;border-bottom:1px solid #E2E4E8;"
 
 
@@ -1779,14 +1764,19 @@ def _table_html(rows, label_header, tint=COLOR_GOLD_TINT, icon_kind=None, highli
         return (
             f"<tr style='background:{_tr_bg(i)}'>"
             f"<td style='{_TD}'>{_row_icon_html(r['label'], icon_kind)}<strong>{escape(r['label'])}</strong>{_region_span(r['region'])}{badge}</td>"
-            f"<td style='{_TD}text-align:right;'>{escape(r['buy'])}</td>"
-            f"<td style='{_TD}text-align:right;'>{escape(r['sell'])}</td>"
+            f"<td style='{_TD}text-align:right;'>{escape(_shop_number(r['buy']))}</td>"
+            f"<td style='{_TD}text-align:right;'>{escape(_shop_number(r['sell']))}</td>"
             f"</tr>"
         )
 
     spread_note = _price_spread_note(rows) if highlight_extremes else ""
     body = "".join(_row(i, r) for i, r in enumerate(rows))
     return spread_note + _table_open([label_header, "Mua vào", "Bán ra"], ["left", "right", "right"], tint) + body + _TABLE_CLOSE
+
+
+def _shop_number(text):
+    """A price as a shop's page wrote it: some write 1,537,000. One style in the email: 1.537.000."""
+    return text.replace(",", ".") if re.fullmatch(r"\d{1,3}(,\d{3})+", text or "") else text
 
 
 def _silver_table_html(rows):
@@ -1796,8 +1786,8 @@ def _silver_table_html(rows):
             f"<tr style='background:{_tr_bg(i)}'>"
             f"<td style='{_TD}'><strong>{escape(r['brand'])}</strong></td>"
             f"<td style='{_TD}'>{_icon_img(kind)}{escape(r['product'])}</td>"
-            f"<td style='{_TD}text-align:right;'>{escape(r['buy'])}</td>"
-            f"<td style='{_TD}text-align:right;'>{escape(r['sell'])}</td>"
+            f"<td style='{_TD}text-align:right;'>{escape(_shop_number(r['buy']))}</td>"
+            f"<td style='{_TD}text-align:right;'>{escape(_shop_number(r['sell']))}</td>"
             f"</tr>"
         )
 
@@ -1814,8 +1804,8 @@ def _silver_detail_table_html(products):
         return (
             f"<tr style='background:{_tr_bg(i)}'>"
             f"<td style='{_TD}'>{_icon_img(kind)}{escape(p['product'])}</td>"
-            f"<td style='{_TD}text-align:right;'>{escape(p['buy'])}</td>"
-            f"<td style='{_TD}text-align:right;'>{escape(p['sell'])}</td>"
+            f"<td style='{_TD}text-align:right;'>{escape(_shop_number(p['buy']))}</td>"
+            f"<td style='{_TD}text-align:right;'>{escape(_shop_number(p['sell']))}</td>"
             f"</tr>"
         )
 
@@ -1833,7 +1823,7 @@ def _format_diff(change):
         return f"<span style='color:{COLOR_MUTED};font-size:12px;'>Chưa đủ dữ liệu</span>"
     diff, pct = change["diff"], change["pct"]
     sign = "+" if diff >= 0 else ""
-    pct_str = f" ({sign}{pct:.2f}%)" if pct is not None else ""
+    pct_str = f" ({sign}{botchart.fmt(pct, 2)}%)" if pct is not None else ""
     color = COLOR_UP if diff > 0 else (COLOR_DOWN if diff < 0 else COLOR_FLAT)
     arrow = "▲" if diff > 0 else ("▼" if diff < 0 else "•")
     return f"<span style='color:{color};font-weight:600;'>{arrow} {sign}{_format_vnd(diff)}{pct_str}</span>"
@@ -1887,14 +1877,14 @@ def _world_gold_html(world_gold, gap_rows):
     change_sign = "+" if d["change_usd"] >= 0 else ""
     parts = [f"""
         <p style="font-size:22px;margin:0 0 4px;">
-          <strong>{d['xau_usd']:,.2f} USD/oz</strong>
-          <span style="color:{change_color};font-size:14px;font-weight:600;margin-left:8px;">{change_sign}{d['change_usd']:,.2f} USD ({change_sign}{d['change_pct']:.2f}%) / 24h</span>
+          <strong>{botchart.fmt(d['xau_usd'], 2)} USD/oz</strong>
+          <span style="color:{change_color};font-size:14px;font-weight:600;margin-left:8px;">{change_sign}{botchart.fmt(d['change_usd'], 2)} USD ({change_sign}{botchart.fmt(d['change_pct'], 2)}%) / 24h</span>
         </p>"""]
     if d.get("vnd_per_luong"):
         parts.append(
             f"<p style='font-size:13px;color:{COLOR_MUTED};margin:0 0 12px;'>Quy đổi tham khảo: "
             f"<strong style='color:{COLOR_TEXT}'>{_format_vnd(d['vnd_per_luong'])} đ/lượng</strong>"
-            + (f" &middot; tỷ giá quy đổi ~{d['implied_usdvnd_rate']:,.0f} VNĐ/USD" if d.get("implied_usdvnd_rate") else "")
+            + (f" &middot; tỷ giá quy đổi ~{botchart.fmt(d['implied_usdvnd_rate'], 0)} VNĐ/USD" if d.get("implied_usdvnd_rate") else "")
             + "</p>"
         )
     if gap_rows:
@@ -1918,7 +1908,7 @@ def _spread_table_html(rows):
         f"<tr style='background:{_tr_bg(i)}'>"
         f"<td style='{_TD}'>{escape(r['label'])}</td>"
         f"<td style='{_TD}text-align:right;font-weight:600;'>{_format_vnd(r['spread'])}"
-        + (f" <span style='color:{COLOR_MUTED};font-weight:400;'>({r['spread_pct']:.2f}%)</span>" if r["spread_pct"] is not None else "")
+        + (f" <span style='color:{COLOR_MUTED};font-weight:400;'>({botchart.fmt(r['spread_pct'], 2)}%)</span>" if r["spread_pct"] is not None else "")
         + "</td></tr>"
         for i, r in enumerate(rows)
     )
@@ -1929,7 +1919,7 @@ def _big_moves_html(moves):
     if not moves:
         return (
             f"<p style='color:{COLOR_MUTED};font-size:13px;margin:0;'>Không có biến động nào vượt ngưỡng "
-            f"{ALERT_THRESHOLD_PCT:.1f}% tính đến hiện tại.</p>"
+            f"{botchart.fmt(ALERT_THRESHOLD_PCT, 1)}% tính đến hiện tại.</p>"
         )
 
     def _move_row(i, m):
@@ -1942,7 +1932,7 @@ def _big_moves_html(moves):
             f"<td style='{_TD}'>{escape(m['label'])}</td>"
             f"<td style='{_TD}color:{COLOR_MUTED};'>{escape(m['period'])}</td>"
             f"<td style='{_TD}text-align:right;color:{color};font-weight:700;'>"
-            f"{arrow} {sign}{_format_vnd(m['diff'])} ({pct_sign}{m['pct']:.2f}%)</td>"
+            f"{arrow} {sign}{_format_vnd(m['diff'])} ({pct_sign}{botchart.fmt(m['pct'], 2)}%)</td>"
             "</tr>"
         )
 
@@ -2003,7 +1993,7 @@ def _holdings_html(portfolio):
             )
         color = COLOR_UP if h["gain"] > 0 else (COLOR_DOWN if h["gain"] < 0 else COLOR_FLAT)
         sign = "+" if h["gain"] >= 0 else ""
-        pct_str = f" ({sign}{h['gain_pct']:.2f}%)" if h["gain_pct"] is not None else ""
+        pct_str = f" ({sign}{botchart.fmt(h['gain_pct'], 2)}%)" if h["gain_pct"] is not None else ""
         return (
             f"<tr style='background:{_tr_bg(i)}'>"
             f"<td style='{_TD}'>{escape(h['label'])}</td>"
@@ -2022,7 +2012,7 @@ def _holdings_html(portfolio):
     summary = (
         f"<p style='font-size:15px;margin:14px 0 0;'>Tổng giá trị: <strong>{_format_vnd(portfolio['total_value'])} đ</strong>"
         f" &middot; Lãi/Lỗ: <strong style='color:{total_color}'>{total_sign}{_format_vnd(portfolio['total_gain'])} đ"
-        + (f" ({total_sign}{total_pct:.2f}%)" if total_pct is not None else "")
+        + (f" ({total_sign}{botchart.fmt(total_pct, 2)}%)" if total_pct is not None else "")
         + "</strong></p>"
     )
     return table + summary
@@ -2043,7 +2033,7 @@ def _source_health_banner(health):
 
 
 def build_html(summary_tables, details, silver, silver_details, price_changes, world_gold, gap_rows,
-                spreads, big_moves, has_chart, vcb_rate, extremes, portfolio, source_health, commentary_text,
+                spreads, big_moves, chart, vcb_rate, extremes, portfolio, source_health, commentary_text,
                 source_url, timestamp):
     # --- Section 1: summary comparison ---
     if not summary_tables:
@@ -2136,11 +2126,7 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
     big_moves_html = _big_moves_html(big_moves)
 
     # --- Section 9: price history chart ---
-    chart_html = (
-        '<img src="cid:pricechart" alt="Biểu đồ giá vàng/bạc" style="max-width:100%;border-radius:10px;display:block;" />'
-        if has_chart else
-        f"<p style='color:{COLOR_MUTED};font-size:13px;'>Chưa đủ dữ liệu để vẽ biểu đồ (cần ít nhất 2 ngày lịch sử) - sẽ xuất hiện khi có thêm dữ liệu.</p>"
-    )
+    chart_html = chart["html"]
 
     # --- Section 10: 30/90-day extremes ---
     extremes_html = _extremes_html(extremes)
@@ -2156,13 +2142,13 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
     sjc_sell_dong = _gold_to_dong(_parse_vnd_number(sjc_sell))
     sjc_sell = _format_vnd(sjc_sell_dong) if sjc_sell_dong else None
     world_price_str = (
-        f"{world_gold['data']['xau_usd']:,.0f} USD/oz" if "data" in world_gold else "N/A"
+        f"{botchart.fmt(world_gold['data']['xau_usd'], 0)} USD/oz" if "data" in world_gold else "N/A"
     )
     moves_color = COLOR_RED_ACCENT if big_moves else COLOR_GREEN_ACCENT
     chips = (
         _stat_chip("Vàng SJC (bán ra)", sjc_sell or "N/A", "đồng/lượng", COLOR_GOLD)
         + _stat_chip("Vàng thế giới", world_price_str, "XAU/USD", COLOR_BLUE)
-        + _stat_chip("Biến động lớn", str(len(big_moves)), f"≥ {ALERT_THRESHOLD_PCT:.0f}% ghi nhận", moves_color)
+        + _stat_chip("Biến động lớn", str(len(big_moves)), f"≥ {botchart.fmt(ALERT_THRESHOLD_PCT, 0)}% ghi nhận", moves_color)
     )
 
     health_banner = _source_health_banner(source_health)
@@ -2196,10 +2182,10 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
     </style>
   </head>
   <body style="margin:0;padding:0;background:#F4F5F7;font-family:{FONT_STACK};color:{COLOR_TEXT};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dm-bg" style="background:#F4F5F7;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="dm-bg" style="table-layout:fixed;background:#F4F5F7;">
       <tr>
         <td align="center" style="padding:24px 12px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;max-width:760px;text-align:left;">
 
             <!-- Title and the headline numbers -->
             <tr>
@@ -2216,6 +2202,8 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
 {commentary_html}
             <tr><td>{health_banner}</td></tr>
 
+            <!-- Near the top: Gmail cuts an email off after about 100 KB, and the tables below pass that. -->
+            <tr><td>{_card("", f"Biểu đồ giá {CHART_DAYS} ngày", COLOR_TEXT, chart_html)}</td></tr>
             <tr><td>{_card("", "Vàng - Tổng hợp so sánh giữa các đơn vị", COLOR_GOLD, summary_html)}</td></tr>
             <tr><td>{_card("", "Vàng - Chi tiết đầy đủ theo từng đơn vị", COLOR_GOLD, detail_html)}</td></tr>
             <tr><td>{_card("", "Bạc - So sánh giữa các đơn vị", COLOR_SILVER, silver_html)}</td></tr>
@@ -2224,9 +2212,8 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
             <tr><td>{_card("", "Cực trị 30/90 ngày", COLOR_BLUE, extremes_html)}</td></tr>
             <tr><td>{_card("", "Giá vàng thế giới & chênh lệch trong nước/thế giới", COLOR_GREEN_ACCENT, world_html)}</td></tr>
             <tr><td>{_card("", "Chênh lệch mua-bán (spread)", COLOR_BLUE, spread_html)}</td></tr>
-            <tr><td>{_card("", f"Cảnh báo biến động lớn (≥ {ALERT_THRESHOLD_PCT:.1f}%)", COLOR_RED_ACCENT, big_moves_html)}</td></tr>
+            <tr><td>{_card("", f"Cảnh báo biến động lớn (≥ {botchart.fmt(ALERT_THRESHOLD_PCT, 1)}%)", COLOR_RED_ACCENT, big_moves_html)}</td></tr>
             <tr><td>{_card("", "Danh mục của bạn", COLOR_GOLD, holdings_html)}</td></tr>
-            <tr><td>{_card("", "Biểu đồ xu hướng giá", COLOR_TEXT, chart_html)}</td></tr>
 
             <tr>
               <td style="padding:8px 6px 0;">
@@ -2251,7 +2238,7 @@ def build_html(summary_tables, details, silver, silver_details, price_changes, w
 
 
 def build_plain_text(summary_tables, details, silver, silver_details, price_changes, world_gold, gap_rows,
-                      spreads, big_moves, has_chart, vcb_rate, extremes, portfolio, source_health, commentary_text,
+                      spreads, big_moves, chart, vcb_rate, extremes, portfolio, source_health, commentary_text,
                       source_url, timestamp):
     lines = [f"Gia vang & bac hom nay - cap nhat {timestamp}"]
     if commentary_text:
@@ -2272,7 +2259,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
             lines.append(f"-- {label} --")
             for r in rows:
                 region_suffix = f" ({r['region']})" if r["region"] else ""
-                lines.append(f"{r['label']}{region_suffix}: mua {r['buy']} / ban {r['sell']}")
+                lines.append(f"{r['label']}{region_suffix}: mua {_shop_number(r['buy'])} / ban {_shop_number(r['sell'])}")
             lines.append("")
 
     lines.append("== VANG - CHI TIET THEO TUNG DON VI ==")
@@ -2284,7 +2271,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
         for rows in info["tables"]:
             for r in rows:
                 region_suffix = f" ({r['region']})" if r["region"] else ""
-                lines.append(f"  {r['label']}{region_suffix}: mua {r['buy']} / ban {r['sell']}")
+                lines.append(f"  {r['label']}{region_suffix}: mua {_shop_number(r['buy'])} / ban {_shop_number(r['sell'])}")
         lines.append("")
 
     lines.append("== BAC - SO SANH GIUA CAC DON VI ==")
@@ -2292,7 +2279,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
         lines.append(f"  Khong lay duoc gia bac ({silver['error']}). Xem tai {silver['url']}")
     else:
         for r in silver["rows"]:
-            lines.append(f"  {r['brand']} - {r['product']}: mua {r['buy']} / ban {r['sell']}")
+            lines.append(f"  {r['brand']} - {r['product']}: mua {_shop_number(r['buy'])} / ban {_shop_number(r['sell'])}")
     lines.append("")
 
     lines.append("== BAC - CHI TIET DAY DU THEO TUNG DON VI ==")
@@ -2301,7 +2288,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
         if not info["source"]:
             lines.append("  (khong co trang chi tiet rieng - du lieu tu bang tong hop)")
         for p in info["products"]:
-            lines.append(f"  {p['product']}: mua {p['buy']} / ban {p['sell']}")
+            lines.append(f"  {p['product']}: mua {_shop_number(p['buy'])} / ban {_shop_number(p['sell'])}")
         lines.append("")
 
     lines.append(f"Nguon vang: {source_url}")
@@ -2317,7 +2304,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
                 parts.append(f"{period_label}: chua du du lieu")
             else:
                 sign = "+" if c["diff"] >= 0 else ""
-                pct = f" ({sign}{c['pct']:.2f}%)" if c["pct"] is not None else ""
+                pct = f" ({sign}{botchart.fmt(c['pct'], 2)}%)" if c["pct"] is not None else ""
                 parts.append(f"{period_label}: {sign}{c['diff']:,}".replace(",", ".") + pct)
         return " | ".join(parts)
 
@@ -2342,7 +2329,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
         lines.append(f"  Khong lay duoc ({world_gold['error']}). Xem tai {world_gold['url']}")
     else:
         d = world_gold["data"]
-        lines.append(f"  XAU/USD: {d['xau_usd']:,.2f} USD/oz ({'+' if d['change_usd'] >= 0 else ''}{d['change_usd']:,.2f} USD, {'+' if d['change_pct'] >= 0 else ''}{d['change_pct']:.2f}% trong 24h)")
+        lines.append(f"  XAU/USD: {botchart.fmt(d['xau_usd'], 2)} USD/oz ({'+' if d['change_usd'] >= 0 else ''}{botchart.fmt(d['change_usd'], 2)} USD, {'+' if d['change_pct'] >= 0 else ''}{botchart.fmt(d['change_pct'], 2)}% trong 24h)")
         if d.get("vnd_per_luong"):
             lines.append(f"  Quy doi tham khao: {d['vnd_per_luong']:,}".replace(",", ".") + " d/luong")
         if gap_rows:
@@ -2369,26 +2356,26 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
         label = SUMMARY_TABLE_LABELS[i] if i < len(SUMMARY_TABLE_LABELS) else f"Bang {i + 1}"
         lines.append(f"-- {label} --")
         for r in rows:
-            pct = f" ({r['spread_pct']:.2f}%)" if r["spread_pct"] is not None else ""
+            pct = f" ({botchart.fmt(r['spread_pct'], 2)}%)" if r["spread_pct"] is not None else ""
             lines.append(f"  {r['label']}: {r['spread']:,}".replace(",", ".") + pct)
     if spreads["silver"]:
         lines.append("-- Bac --")
         for r in spreads["silver"]:
-            pct = f" ({r['spread_pct']:.2f}%)" if r["spread_pct"] is not None else ""
+            pct = f" ({botchart.fmt(r['spread_pct'], 2)}%)" if r["spread_pct"] is not None else ""
             lines.append(f"  {r['label']}: {r['spread']:,}".replace(",", ".") + pct)
 
     lines.append("")
-    lines.append(f"== CANH BAO BIEN DONG LON (>= {ALERT_THRESHOLD_PCT:.1f}%) ==")
+    lines.append(f"== CANH BAO BIEN DONG LON (>= {botchart.fmt(ALERT_THRESHOLD_PCT, 1)}%) ==")
     if not big_moves:
-        lines.append(f"  Khong co bien dong nao vuot nguong {ALERT_THRESHOLD_PCT:.1f}%.")
+        lines.append(f"  Khong co bien dong nao vuot nguong {botchart.fmt(ALERT_THRESHOLD_PCT, 1)}%.")
     else:
         for m in big_moves:
             sign = "+" if m["diff"] >= 0 else ""
-            lines.append(f"  {m['label']} ({m['period']}): {sign}{m['diff']:,}".replace(",", ".") + f" ({sign}{m['pct']:.2f}%)")
+            lines.append(f"  {m['label']} ({m['period']}): {sign}{m['diff']:,}".replace(",", ".") + f" ({sign}{botchart.fmt(m['pct'], 2)}%)")
 
     lines.append("")
     lines.append("== BIEU DO XU HUONG GIA ==")
-    lines.append("  Xem bieu do trong email HTML." if has_chart else "  Chua du du lieu de ve bieu do.")
+    lines.extend(f"  {line}" for line in chart["text"])
 
     lines.append("")
     lines.append("== DANH MUC CUA BAN ==")
@@ -2400,7 +2387,7 @@ def build_plain_text(summary_tables, details, silver, silver_details, price_chan
                 lines.append(f"  {h['label']}: khong khop duoc voi du lieu gia hien tai")
                 continue
             sign = "+" if h["gain"] >= 0 else ""
-            pct = f" ({sign}{h['gain_pct']:.2f}%)" if h["gain_pct"] is not None else ""
+            pct = f" ({sign}{botchart.fmt(h['gain_pct'], 2)}%)" if h["gain_pct"] is not None else ""
             lines.append(
                 f"  {h['label']} x{h['amount']:g}: gia tri {h['value']:,}".replace(",", ".")
                 + f" d, lai/lo {sign}{h['gain']:,}".replace(",", ".") + pct
@@ -2524,13 +2511,12 @@ def cmd_generate():
     else:
         commentary_text = None
 
-    chart_path = os.path.join(EMAIL_DIR, "chart.png")
-    try:
-        has_chart = generate_price_chart(history, today_str, chart_path)
-    except Exception as e:
-        print(f"  Chart generation failed: {e}", file=sys.stderr)
-        has_chart = False
-    print(f"Chart: {'generated' if has_chart else 'not enough history yet'}.")
+    chart_panels = build_chart_panels(history, today_str, WATCHLIST)
+    chart = botchart.email_chart("pricechart", chart_panels, note="Giá bán ra.")
+    if chart["png"]:
+        with open(os.path.join(EMAIL_DIR, "chart.png"), "wb") as f:
+            f.write(chart["png"])
+    print(f"Chart: {len(chart_panels)} item(s) with enough history, image {'drawn' if chart['png'] else 'not drawn'}.")
 
     combined = {
         "summary": summary_tables,
@@ -2558,12 +2544,12 @@ def cmd_generate():
     subject = f"Gia vang & bac hom nay - {now.strftime('%d/%m/%Y %H:%M')}"
     html_body = build_html(
         summary_tables, details, silver, silver_details, price_changes,
-        world_gold, gap_rows, spreads, big_moves, has_chart,
+        world_gold, gap_rows, spreads, big_moves, chart,
         vcb_rate, extremes, portfolio, source_health, commentary_text, SOURCE_URL, timestamp,
     )
     text_body = build_plain_text(
         summary_tables, details, silver, silver_details, price_changes,
-        world_gold, gap_rows, spreads, big_moves, has_chart,
+        world_gold, gap_rows, spreads, big_moves, chart,
         vcb_rate, extremes, portfolio, source_health, commentary_text, SOURCE_URL, timestamp,
     )
 
@@ -2591,7 +2577,7 @@ def cmd_generate():
                 "extremes_count": len(extremes),
                 "portfolio_items": len(portfolio["items"]),
                 "source_health": source_health,
-                "has_chart": has_chart,
+                "has_chart": bool(chart["png"]),
             },
             f,
         )
@@ -2673,7 +2659,7 @@ def _recap_table_html(rows, label_header):
     def _row(i, r):
         color = COLOR_UP if r["change"] > 0 else (COLOR_DOWN if r["change"] < 0 else COLOR_FLAT)
         sign = "+" if r["change"] >= 0 else ""
-        pct = f" ({sign}{r['change_pct']:.2f}%)" if r["change_pct"] is not None else ""
+        pct = f" ({sign}{botchart.fmt(r['change_pct'], 2)}%)" if r["change_pct"] is not None else ""
         return (
             f"<tr style='background:{_tr_bg(i)}'>"
             f"<td style='{_TD}'>{escape(r['label'])}</td>"
@@ -2699,7 +2685,7 @@ def build_recap_html(stats, period_label_vi, period_days, timestamp):
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F5F7;">
       <tr>
         <td align="center" style="padding:24px 12px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:760px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;max-width:760px;text-align:left;">
             <tr>
               <td style="padding:0 2px 12px;">
                 <p style="margin:0;font-size:20px;font-weight:600;line-height:1.3;color:{COLOR_TEXT};">Tổng kết giá {escape(period_label_vi)}</p>
@@ -2731,8 +2717,8 @@ def build_recap_text(stats, period_label_vi, period_days, timestamp):
     else:
         for r in stats["gold"]:
             sign = "+" if r["change"] >= 0 else ""
-            pct = f" ({sign}{r['change_pct']:.2f}%)" if r["change_pct"] is not None else ""
-            lines.append(f"  {r['label']}: thap {r['low']:,} / cao {r['high']:,} / thay doi {sign}{r['change']:,}{pct}".replace(",", "."))
+            pct = f" ({sign}{botchart.fmt(r['change_pct'], 2)}%)" if r["change_pct"] is not None else ""
+            lines.append(f"  {r['label']}: thap {r['low']:,} / cao {r['high']:,} / thay doi {sign}{r['change']:,}".replace(",", ".") + pct)
     lines.append("")
     lines.append("== BAC ==")
     if not stats["silver"]:
@@ -2740,8 +2726,8 @@ def build_recap_text(stats, period_label_vi, period_days, timestamp):
     else:
         for r in stats["silver"]:
             sign = "+" if r["change"] >= 0 else ""
-            pct = f" ({sign}{r['change_pct']:.2f}%)" if r["change_pct"] is not None else ""
-            lines.append(f"  {r['label']}: thap {r['low']:,} / cao {r['high']:,} / thay doi {sign}{r['change']:,}{pct}".replace(",", "."))
+            pct = f" ({sign}{botchart.fmt(r['change_pct'], 2)}%)" if r["change_pct"] is not None else ""
+            lines.append(f"  {r['label']}: thap {r['low']:,} / cao {r['high']:,} / thay doi {sign}{r['change']:,}".replace(",", ".") + pct)
     lines.append("")
     lines.append("Dinh kem: toan bo lich su gia da ghi nhan (CSV).")
     return "\n".join(lines)

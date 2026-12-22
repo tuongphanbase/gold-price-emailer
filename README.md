@@ -37,8 +37,14 @@ Each email has eleven sections:
     "Watchlist & alert thresholds" below), highlighted separately.
 11. **Your portfolio** - if you've configured `HOLDINGS_JSON` (see
     below), your holdings' current value and gain/loss.
-12. **Price trend chart** - an embedded chart image once enough history
-    has accumulated.
+12. **Price trend chart** - one row per item (SJC bars, SJC and
+    BTMC rings, the first silver bar, and anything in `WATCHLIST`, up to
+    6) over the last 90 days of `price_history.json`, with the change since
+    the first day shown and the low/high. It is an inline PNG drawn by
+    `botchart.py`, because Gmail removes SVG. The plain-text email carries the
+    same numbers in words. Items need 2 days of history to appear. It sits
+    near the top of the email: Gmail cuts a long email off after about 100 KB,
+    which used to hide the chart at the bottom.
 
 There's also a separate **weekly/monthly recap email** (its own workflow,
 `send-gold-recap.yml`) with high/low/net-change over the period, plus the
