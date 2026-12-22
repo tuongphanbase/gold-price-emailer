@@ -23,7 +23,7 @@ import time
 import unittest
 from datetime import datetime, timezone
 from unittest import mock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import requests
 from requests.structures import CaseInsensitiveDict
@@ -80,6 +80,16 @@ def _path_of(key):
     url = rest.split(" ", 1)[0]
     parts = urlsplit(url)
     return f"{method} {parts.scheme}://{parts.netloc}{parts.path}"
+
+
+def _parts_of(key):
+    """The query pairs and body of a request key, as a set to compare."""
+    _, _, rest = key.partition(" ")
+    url, _, body = rest.partition(" ")
+    parts = set(parse_qsl(urlsplit(url).query, keep_blank_values=True))
+    if body:
+        parts.add(("body", body))
+    return parts
 
 
 def _split_args(args, kwargs):
@@ -244,11 +254,16 @@ class Replayer:
     def find(self, key):
         if key in self.responses:
             return self.responses[key]
-        # Query strings that carry a timestamp or a random id differ between
-        # runs; accept the saved answer when only one was saved for that path.
+        # Query strings that carry a date, a timestamp or a random id differ
+        # between runs: take the saved answer for the same path whose query
+        # and body share the most with this request, when one clearly does.
         same_path = self.by_path.get(_path_of(key), [])
         if len(same_path) == 1:
             return self.responses[same_path[0]]
+        wanted = _parts_of(key)
+        scored = sorted(((len(wanted & _parts_of(k)), k) for k in same_path), reverse=True)
+        if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+            return self.responses[scored[0][1]]
         return None
 
     def wrap(self, name, func):
