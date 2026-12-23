@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Giá vàng &amp; bạc</title>
+<script>
+  // Same light/dark choice as the other tuongphanbase pages, else the system's.
+  (function(){
+    let t = null; try{ t = localStorage.getItem('fleet_theme'); }catch(e){}
+    document.documentElement.setAttribute('data-theme', t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  })();
+</script>
+<link rel="stylesheet" href="../emailer-dashboard/theme.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="appbar">
+  <a class="appbar-name" href="../emailer-dashboard/">tuongphanbase</a>
+  <nav class="appbar-tabs" aria-label="Trang">
+    <a href="../emailer-dashboard/">Bot</a>
+    <a href="../emailer-dashboard/prices.html">Giá hôm nay</a>
+    <a href="../emailer-dashboard/projects.html">Dự án</a>
+  </nav>
+</header>
+<main>
+  <div class="page-head">
+    <div>
+      <h1>Giá vàng &amp; bạc</h1>
+      <div class="page-sub">Giá vàng miếng, vàng nhẫn và bạc trong nước. Bot kiểm tra 30 phút một lần.</div>
+    </div>
+    <a class="btn" href="https://github.com/tuongphanbase/gold-price-emailer">Mã nguồn</a>
+  </div>
+  <section class="panel" aria-label="Lần chạy gần nhất">
+    <dl class="facts">
+      <div><dt>Lần chạy gần nhất</dt><dd><span class="tag" data-run="state">Đang tải…</span></dd></div>
+      <div><dt>Chạy lúc</dt><dd data-run="time">—</dd></div>
+      <div><dt>Kiểu chạy</dt><dd data-run="event">—</dd></div>
+      <div><dt>Gửi email</dt><dd class="small">Khi một giá đổi từ 3% so với email trước</dd></div>
+    </dl>
+    <p class="foot">Giá mỗi ngày có trong email tổng hợp buổi sáng. Bot này chỉ gửi email riêng khi có thay đổi lớn.</p>
+  </section>
+  <section id="history"><h2>Những ngày qua</h2><p class="wait">Biểu đồ hiện sau lần chạy kế tiếp của bot.</p></section>
+</main>
+<script src="../emailer-dashboard/botpage.js"></script>
+<script src="../emailer-dashboard/botchart.js"></script>
+<script>
+  if(window.BotPage) BotPage.mount({repo: 'gold-price-emailer', workflow: 'send-gold-price.yml'});
+  if(window.BotChart) BotChart.mount(document.getElementById('history'), {repo: 'gold-price-emailer'});
+</script>
+</body>
+</html>

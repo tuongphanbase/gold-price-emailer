@@ -987,6 +987,7 @@ CHART_GOLD = [
     ("table_1", "Bảo Tín Minh Châu", "Nhẫn trơn BTMC (lượng)"),
 ]
 CHART_MAX_PANELS = 6
+CHART_PAGE_FILE = os.path.join("docs", "chart.json")  # the status page's "Những ngày qua"
 
 
 def build_chart_panels(history, today_str, watchlist=None):
@@ -2553,6 +2554,8 @@ def cmd_generate():
 
     chart_panels = build_chart_panels(history, today_str, WATCHLIST)
     chart = botchart.email_chart("pricechart", chart_panels, note="Giá bán ra.")
+    # The status page (docs/) shows the same chart on every run, email or not.
+    botchart.save_page(CHART_PAGE_FILE, chart_panels, note="Giá bán ra.")
     if chart["png"]:
         with open(os.path.join(EMAIL_DIR, "chart.png"), "wb") as f:
             f.write(chart["png"])

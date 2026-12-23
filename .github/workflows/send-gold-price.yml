@@ -71,6 +71,27 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           COMMENTARY_MODEL: ${{ secrets.COMMENTARY_MODEL }}
         run: python gold_price_emailer.py generate
+      - name: Save the status page chart
+        # docs/chart.json is what docs/index.html draws; the page reads it
+        # straight from main. Committed only when it changed.
+        run: |
+          [ -f docs/chart.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          # A worktree on the newest main, so this run's own files stay as they are.
+          wt="$RUNNER_TEMP/page-chart"
+          git fetch -q origin main && git worktree add -q --detach "$wt" FETCH_HEAD
+          for attempt in 1 2 3; do
+            mkdir -p "$wt/docs" && cp docs/chart.json "$wt/docs/chart.json"
+            git -C "$wt" add docs/chart.json
+            git -C "$wt" diff --cached --quiet && exit 0
+            git -C "$wt" commit -q -m "Update status page chart [skip ci]"
+            git -C "$wt" push -q origin HEAD:main && exit 0
+            sleep 5
+            git fetch -q origin main && git -C "$wt" reset -q --hard FETCH_HEAD
+          done
+          exit 1
+
       - name: Publish updated state (dedup + price history)
         run: |
           if [ ! -f state/last_price.json ] && [ ! -f state/price_history.json ]; then

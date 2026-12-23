@@ -1,0 +1,51 @@
+name: Deploy Pages
+
+# The status page reads docs/chart.json and the last run straight from
+# GitHub, so Pages only needs a new deploy when the page itself changes.
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "!docs/chart.json", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  # Skip the deploy (instead of failing and emailing a failure notice) while
+  # GitHub Pages is not turned on: Settings -> Pages -> Source: GitHub Actions.
+  check-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --silent 2>/dev/null; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::GitHub Pages is not turned on for this repository, so the site was not deployed. Turn it on in Settings -> Pages -> Source: GitHub Actions."
+          fi
+
+  deploy:
+    needs: check-pages
+    if: needs.check-pages.outputs.enabled == 'true'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v5
