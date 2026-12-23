@@ -9,7 +9,7 @@ import smtplib
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -146,6 +146,10 @@ class SendEmailTest(unittest.TestCase):
         FakeSMTP.fail_connect = 0
         FakeSMTP.fail_login = None
         self.msg = botkit.build_email("S", "a@x.com", "b@y.com, c@z.com", "t")
+        # Tests run on GitHub Actions too: keep their sends from leaving notices.
+        env = mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""})
+        env.start()
+        self.addCleanup(env.stop)
 
     def send(self, **kw):
         with mock.patch.object(botkit.time, "sleep") as sleep, redirect_stderr(io.StringIO()):
@@ -175,6 +179,19 @@ class SendEmailTest(unittest.TestCase):
             self.send()
         self.assertEqual(len(FakeSMTP.instances), 1)
         self.assertTrue(FakeSMTP.instances[0].closed)
+
+    def test_sent_email_leaves_a_notice_on_actions(self):
+        self.msg.replace_header("Subject", "Giá vàng\n100%")
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), redirect_stdout(out):
+            self.send()
+        self.assertEqual(out.getvalue(), "::notice title=bot-sent::Giá vàng 100%25\n")
+
+    def test_no_notice_outside_actions(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.send()
+        self.assertEqual(out.getvalue(), "")
 
     def test_failed_send_is_not_retried(self):
         class Drops(FakeSMTP):

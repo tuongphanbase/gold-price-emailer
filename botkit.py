@@ -1,4 +1,4 @@
-# botkit-sha256: 1a1608fa2d49be60c5fecb4e3515286b740526bd46529e8af8b70fbac492866b
+# botkit-sha256: d9ed554755bd83d3d9d790a9df6133df962c75d104d84f741f4ef37837d2a80c
 """botkit: the helpers every emailer bot needs, kept in one file.
 
 The original lives in tuongphanbase/emailer-dashboard (botkit.py). Every bot
@@ -21,6 +21,8 @@ What is here:
   attachments) in the shape the bots already use.
 - send_email(): send it through Gmail SMTP, retrying the connection and login
   (never the send itself, so a flaky network can't make a duplicate email).
+  On GitHub Actions it then leaves a "bot-sent" notice on the run, which the
+  weekly bot report counts.
 - http_get(): requests.get with retries, waits and the certifi/insecure TLS
   fallback that several bots had their own copy of.
 - load_json() / save_json(): state files, saved atomically so a crash mid-write
@@ -193,7 +195,18 @@ def send_email(msg, sender, password, recipients=None, *, attempts=3, wait=10,
             time.sleep(delay)
             continue
         with server as connection:
-            return connection.send_message(msg, from_addr=sender, to_addrs=recipients)
+            refused = connection.send_message(msg, from_addr=sender, to_addrs=recipients)
+        note_sent(msg)
+        return refused
+
+
+def note_sent(msg):
+    """On GitHub Actions, leave a "bot-sent" notice on the run, so
+    emailer-dashboard's weekly report can count the emails each bot sent."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    subject = " ".join(str(msg["Subject"] or "").split()).replace("%", "%25")
+    print(f"::notice title=bot-sent::{subject}", flush=True)
 
 
 def _close_quietly(server):
