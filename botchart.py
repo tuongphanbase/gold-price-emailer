@@ -1,4 +1,4 @@
-# botchart-sha256: 9f48eacfd954d0cffaac06df6690a7effe752ad78e212dbc2fa0bd8d0ee56a91
+# botchart-sha256: 1cbd5281a92b6fec47b2dd881f1866be75a4dd43bab9bd8fd76e00361cd1a57b
 """botchart: the price-history chart the emailer bots put in their emails.
 
 The original lives in tuongphanbase/emailer-dashboard (botchart.py), next to
@@ -33,6 +33,9 @@ in English passes numbers="en". The caption says what green and red mean, since
 a fall is good news for something to buy (good="down") and not for something
 to own (good="up").
 
+For a bot's status page, save_page("docs/chart.json", panels) writes the same
+panels as data, and emailer-dashboard's botchart.js draws them on the page.
+
 A panel needs values on at least two different days. Panels with less are
 left out; if none is left, the email says there is not enough history yet.
 With a missing or broken matplotlib the email gets the words without the
@@ -40,7 +43,9 @@ picture: a chart must never stop an email from going out.
 """
 
 import io
+import json
 import math
+import os
 import sys
 from datetime import date, datetime, timedelta
 from html import escape
@@ -248,6 +253,57 @@ def email_chart(content_id, panels, *, lang="vi", note=""):
                        for p in panels)
         html = rows + (f"<p {small}>{escape(note)}</p>" if note else "")
     return {"png": png, "html": html, "text": text}
+
+
+# --- Status pages ----------------------------------------------------------------
+
+
+def page_data(panels, *, lang="vi", note=""):
+    """The same panels for a bot's status page, as plain data (see save_page).
+
+    The words (values, change, low and high) are written here, the same way
+    as in the email, so the page only draws the lines: emailer-dashboard's
+    botchart.js reads this and draws one row per panel, as in the email.
+    """
+    panels, w = enough(panels), _WORDS[lang]
+    rows = []
+    for p in panels:
+        change, colour = _change(p, lang)
+        since = w["since"] if p["change"] and change and change != w["flat"] else w["from"]
+        bottom, top = scale(p)
+        rows.append({
+            "title": p["title"], "detail": p["detail"],
+            "value": _with_unit(p["last"], p),
+            "change": change, "tone": "good" if colour == _UP else "bad" if colour == _DOWN else "",
+            "since": f"{since} {p['since'].strftime(w['day'])}",
+            "low": _with_unit(p["low"], p) if p["low"] != p["high"] else "",
+            "high": _with_unit(p["high"], p) if p["low"] != p["high"] else "",
+            "low_word": w["low"], "high_word": w["high"],
+            "summary": summary(p, lang),
+            "step": bool(p["step"]), "scale": [bottom, top],
+            "points": [[d.isoformat(), v] for d, v in p["points"]],
+        })
+    caption = " ".join(x for x in (note, legend(panels, lang) if panels else "") if x)
+    return {"caption": caption, "empty": "" if panels else w["none"], "panels": rows}
+
+
+def save_page(path, panels, *, lang="vi", note=""):
+    """Write page_data() as JSON to path (usually docs/chart.json), only when it
+    changed, so a bot commits it only on a real change. Returns True if written.
+    Never raises: a status page must never stop a run."""
+    try:
+        text = json.dumps(page_data(panels, lang=lang, note=note), ensure_ascii=False, indent=1) + "\n"
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                if f.read() == text:
+                    return False
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return True
+    except Exception as e:  # noqa: BLE001
+        print(f"Could not write the status page chart {path} ({type(e).__name__}: {e}).", file=sys.stderr)
+        return False
 
 
 # --- Drawing -------------------------------------------------------------------

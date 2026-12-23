@@ -185,5 +185,52 @@ class DrawTest(unittest.TestCase):
         self.assertIn("without it", err.getvalue())
 
 
+class PageTest(unittest.TestCase):
+    def panels(self):
+        return [botchart.panel("E5 RON 92", [("2026-12-01", 20000), ("2026-12-10", 20500)], unit="đ",
+                               step=True, today="2026-12-20", good="down"),
+                botchart.panel("Hôm qua", [("2026-12-20", 5)]),  # one day: left out
+                botchart.panel("Lãi", [("2026-12-01", 4.5), ("2026-12-20", 4.5)], unit="%", decimals=2)]
+
+    def test_page_data_has_the_email_words_and_the_points(self):
+        data = botchart.page_data(self.panels(), note="Giá vùng 1.")
+        self.assertEqual([p["title"] for p in data["panels"]], ["E5 RON 92", "Lãi"])
+        fuel, rate = data["panels"]
+        self.assertEqual(fuel["value"], "20.500 đ")
+        self.assertEqual(fuel["change"], "▲ +2,5%")
+        self.assertEqual(fuel["tone"], "bad")  # a rise is bad for something to buy
+        self.assertEqual(fuel["since"], "so với 01/12")
+        self.assertEqual((fuel["low"], fuel["high"]), ("20.000 đ", "20.500 đ"))
+        self.assertTrue(fuel["step"])
+        self.assertEqual(fuel["points"][0], ["2026-12-01", 20000.0])
+        self.assertEqual(fuel["points"][-1], ["2026-12-20", 20500.0])  # held until today
+        self.assertLess(fuel["scale"][0], 20000)
+        self.assertEqual(rate["change"], "không đổi")
+        self.assertEqual(rate["tone"], "")
+        self.assertEqual(rate["low"], "")  # low == high: no range words
+        self.assertTrue(data["caption"].startswith("Giá vùng 1."))
+        self.assertEqual(data["empty"], "")
+
+    def test_nothing_to_show(self):
+        data = botchart.page_data([None])
+        self.assertEqual(data["panels"], [])
+        self.assertIn("Chưa đủ lịch sử", data["empty"])
+
+    def test_save_page_writes_only_on_change(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "docs", "chart.json")
+            self.assertTrue(botchart.save_page(path, self.panels()))
+            self.assertFalse(botchart.save_page(path, self.panels()))
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(len(json.load(f)["panels"]), 2)
+            self.assertTrue(botchart.save_page(path, self.panels()[:1]))
+
+    def test_save_page_never_raises(self):
+        with redirect_stderr(io.StringIO()):
+            self.assertFalse(botchart.save_page("/proc/no/such/dir/chart.json", self.panels()))
+
+
 if __name__ == "__main__":
     unittest.main()
