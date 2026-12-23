@@ -53,6 +53,10 @@ jobs:
           STATE_FILE: "state/last_price.json"
           PRICE_HISTORY_FILE: "state/price_history.json"
           SEND_ONLY_ON_CHANGE: "false"
+          # The morning summary email (emailer-dashboard) carries the prices;
+          # this bot only emails when a price moved 3% or more since its last email.
+          BIG_CHANGES_ONLY: "true"
+          BIG_CHANGE_PCT: "3"
           # Last-resort opt-in if you hit a certificate verification error
           # in this step - see README's SSL troubleshooting section before
           # enabling. Set the ALLOW_INSECURE_SSL_FALLBACK repo secret to

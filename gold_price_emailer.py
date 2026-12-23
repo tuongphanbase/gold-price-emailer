@@ -231,6 +231,11 @@ EMAIL_DIR = "email"
 # this script only reads/writes the local path.
 STATE_FILE = os.environ.get("STATE_FILE", "state/last_price.json")
 SEND_ONLY_ON_CHANGE = os.environ.get("SEND_ONLY_ON_CHANGE", "false").lower() == "true"
+# BIG_CHANGES_ONLY=true: the morning summary email (emailer-dashboard) already
+# carries the prices, so this bot only emails when a summary price moved at
+# least BIG_CHANGE_PCT % since the prices in its last email.
+BIG_CHANGES_ONLY = os.environ.get("BIG_CHANGES_ONLY", "false").lower() == "true"
+BIG_CHANGE_PCT = float(os.environ.get("BIG_CHANGE_PCT") or "3")
 
 # A second state file (also persisted on the gold-price-state branch,
 # alongside STATE_FILE) holding one price snapshot per calendar day. Used
@@ -268,10 +273,45 @@ def load_last_hash(path=STATE_FILE):
         return None
 
 
-def save_last_hash(price_hash, path=STATE_FILE):
+def load_state(path=STATE_FILE):
+    """The whole dedup state file as a dict ({} when missing or unreadable)."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def save_last_hash(price_hash, path=STATE_FILE, **extra):
+    """Save the price hash, keeping the file's other keys (sent_prices)."""
+    state = load_state(path)
+    state.update(extra)
+    state["hash"] = price_hash
+    state["updated"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as f:
-        json.dump({"hash": price_hash, "updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")}, f)
+        json.dump(state, f)
+
+
+def flat_prices(snapshot):
+    """build_today_snapshot() as one flat {"table_0 | SJC 1L": sell} dict."""
+    flat = {f"{table} | {label}": v for table, items in snapshot["gold"].items() for label, v in items.items()}
+    flat.update({f"silver | {label}": v for label, v in snapshot["silver"].items()})
+    return flat
+
+
+def moves_since(reference, current, threshold_pct):
+    """Items whose price moved at least threshold_pct % from reference:
+    [(name, old, new, pct)], largest move first."""
+    moves = []
+    for key, new in current.items():
+        old = reference.get(key)
+        if old and new is not None:
+            pct = (new - old) / old * 100
+            if abs(pct) >= threshold_pct:
+                moves.append((key.split(" | ", 1)[1], old, new, pct))
+    return sorted(moves, key=lambda m: -abs(m[3]))
 
 
 def hash_data(data):
@@ -2542,6 +2582,27 @@ def cmd_generate():
         return
 
     subject = f"Gia vang & bac hom nay - {now.strftime('%d/%m/%Y %H:%M')}"
+    sent_prices = None
+    if BIG_CHANGES_ONLY:
+        sent_prices = flat_prices(today_snapshot)
+        reference = load_state().get("sent_prices")
+        if not reference:
+            print("No prices from a previous email yet: saving these as the reference, no email.")
+            save_last_hash(price_hash, sent_prices=sent_prices)
+            with open(os.path.join(EMAIL_DIR, "meta.json"), "w") as f:
+                json.dump({"send": False}, f)
+            return
+        moves = moves_since(reference, sent_prices, BIG_CHANGE_PCT)
+        if not moves:
+            print(f"No price moved {BIG_CHANGE_PCT:g}% or more since the last email - "
+                  "the morning summary email carries today's prices, so no email.")
+            with open(os.path.join(EMAIL_DIR, "meta.json"), "w") as f:
+                json.dump({"send": False}, f)
+            return
+        for name, old, new, pct in moves:
+            print(f"  big move: {name} {old:,} -> {new:,} ({pct:+.1f}%)")
+        name, _old, _new, pct = moves[0]
+        subject = f"Gia vang bien dong {pct:+.1f}% ({name}) - {now.strftime('%d/%m/%Y %H:%M')}"
     html_body = build_html(
         summary_tables, details, silver, silver_details, price_changes,
         world_gold, gap_rows, spreads, big_moves, chart,
@@ -2584,7 +2645,10 @@ def cmd_generate():
 
     # Only persist the new hash once the email has actually been composed,
     # mirroring the meme bot's "mark as sent only after it's queued" logic.
-    save_last_hash(price_hash)
+    if sent_prices is not None:
+        save_last_hash(price_hash, sent_prices=sent_prices)
+    else:
+        save_last_hash(price_hash)
     print(
         f"Generated email ({summary_rows} summary rows, {detail_rows} detail rows, "
         f"{silver_rows} silver rows, {silver_detail_count} silver detail rows, "
