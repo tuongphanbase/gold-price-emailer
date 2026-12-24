@@ -1,4 +1,4 @@
-# botkit-sha256: d9ed554755bd83d3d9d790a9df6133df962c75d104d84f741f4ef37837d2a80c
+# botkit-sha256: 9a622735c2e49dfe7425751817a83253365a6f8b6eabb9a76a9672042c21e58e
 """botkit: the helpers every emailer bot needs, kept in one file.
 
 The original lives in tuongphanbase/emailer-dashboard (botkit.py). Every bot
@@ -27,6 +27,10 @@ What is here:
   fallback that several bots had their own copy of.
 - load_json() / save_json(): state files, saved atomically so a crash mid-write
   can't leave half a JSON file behind.
+- daily_due() / mark_daily_done(): for a once-a-day email. GitHub starts
+  scheduled runs hours late or drops them, so such a bot lists several
+  times and each scheduled run asks daily_due(): the first run from the
+  set hour (local time) does the day's job, the rest of the day skip.
 """
 
 import json
@@ -296,6 +300,45 @@ def http_get(url, *, params=None, headers=None, timeout=20, attempts=1, wait=5,
             continue
         resp.raise_for_status()
         return resp
+
+
+# --- Once a day ------------------------------------------------------------------
+
+DAILY_FILE = os.path.join("state", "daily_done.json")
+
+
+def _local_now(now=None, tz=None):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    zone = ZoneInfo(tz or os.environ.get("TIMEZONE") or "Asia/Ho_Chi_Minh")
+    return now.astimezone(zone) if now else datetime.now(zone)
+
+
+def daily_due(from_hour, path=DAILY_FILE, now=None, tz=None):
+    """True when it is from_hour or later today (local time, TIMEZONE or
+    Asia/Ho_Chi_Minh) and the day's job is not marked done yet."""
+    now = _local_now(now, tz)
+    done = load_json(path, default=None) or {}
+    return now.hour >= from_hour and done.get("date") != now.date().isoformat()
+
+
+def mark_daily_done(path=DAILY_FILE, now=None, tz=None):
+    """Remember that today's job is done (email sent, or nothing to send), so
+    the later scheduled runs of the day skip."""
+    now = _local_now(now, tz)
+    save_json(path, {"date": now.date().isoformat(), "at": now.isoformat(timespec="seconds")})
+
+
+def github_output_daily_due(from_hour, path=DAILY_FILE):
+    """For a workflow step: writes due=true/false to $GITHUB_OUTPUT (and prints it)."""
+    due = daily_due(from_hour, path)
+    line = f"due={'true' if due else 'false'}"
+    print(line if due else f"{line} (today's job is done, or it is before {from_hour}:00)")
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    return due
 
 
 # --- State files ---------------------------------------------------------------

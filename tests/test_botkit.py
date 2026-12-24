@@ -282,5 +282,34 @@ class JsonTest(unittest.TestCase):
             self.assertEqual(os.listdir(os.path.dirname(path)), ["s.json"])
 
 
+
+class DailyDue(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "state", "daily_done.json")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def at(self, day, hour):
+        from datetime import datetime, timezone, timedelta
+        return datetime(2026, 12, day, hour, 30, tzinfo=timezone(timedelta(hours=7)))
+
+    def test_first_run_from_the_hour_then_not_again_that_day(self):
+        self.assertFalse(botkit.daily_due(8, self.path, self.at(24, 7)))
+        self.assertTrue(botkit.daily_due(8, self.path, self.at(24, 13)))  # 6 hours late still sends
+        botkit.mark_daily_done(self.path, self.at(24, 13))
+        self.assertFalse(botkit.daily_due(8, self.path, self.at(24, 22)))
+        self.assertTrue(botkit.daily_due(8, self.path, self.at(25, 8)))
+
+    def test_github_output(self):
+        out = os.path.join(self.dir.name, "out.txt")
+        with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": out}), redirect_stdout(io.StringIO()):
+            botkit.github_output_daily_due(0, self.path)
+            botkit.mark_daily_done(self.path)
+            botkit.github_output_daily_due(0, self.path)
+        with open(out) as f:
+            self.assertEqual(f.read().split(), ["due=true", "due=false"])
+
 if __name__ == "__main__":
     unittest.main()
