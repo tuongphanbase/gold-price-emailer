@@ -989,15 +989,15 @@
   {
    "title": "BẠC THỎI PHÚ QUÝ 999 1KILO",
    "detail": "Phú Quý",
-   "value": "42.293.228 đ",
-   "change": "▼ -26,7%",
+   "value": "42.159.895 đ",
+   "change": "▼ -27,0%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "34.799.913 đ",
    "high": "58.159.855 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "BẠC THỎI PHÚ QUÝ 999 1KILO (Phú Quý): 42.293.228 đ, ▼ -26,7% so với 09/10 (thấp nhất 34.799.913 đ, cao nhất 58.159.855 đ)",
+   "summary": "BẠC THỎI PHÚ QUÝ 999 1KILO (Phú Quý): 42.159.895 đ, ▼ -27,0% so với 09/10 (thấp nhất 34.799.913 đ, cao nhất 58.159.855 đ)",
    "step": false,
    "scale": [
     34799913.0,
@@ -1310,7 +1310,7 @@
     ],
     [
      "2026-12-24",
-     42293228.0
+     42159895.0
     ]
    ]
   }
