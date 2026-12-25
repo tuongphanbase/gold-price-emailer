@@ -1,5 +1,7 @@
 # Vietnam Gold & Silver Prices (multi-seller, summary + full detail) -> Email (runs on GitHub Actions, no local computer needed)
 
+Live page: https://tuongphanbase.github.io/gold-price-emailer/
+
 This repo emails you Vietnamese gold and silver prices for the major
 sellers - SJC, DOJI, PNJ, Bao Tin Minh Chau, Bao Tin Manh Hai, Phu Quy,
 Mi Hong, Ngoc Tham (gold), plus Phu Quy, DOJI, ANCARAT, BTMC, BTMH, and
