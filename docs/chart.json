@@ -5,15 +5,15 @@
   {
    "title": "Vàng miếng SJC (lượng)",
    "detail": "",
-   "value": "135.500.000 đ",
-   "change": "▼ -6,4%",
+   "value": "134.400.000 đ",
+   "change": "▼ -7,2%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "133.500.000 đ",
    "high": "144.800.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Vàng miếng SJC (lượng): 135.500.000 đ, ▼ -6,4% so với 09/10 (thấp nhất 133.500.000 đ, cao nhất 144.800.000 đ)",
+   "summary": "Vàng miếng SJC (lượng): 134.400.000 đ, ▼ -7,2% so với 09/10 (thấp nhất 133.500.000 đ, cao nhất 144.800.000 đ)",
    "step": false,
    "scale": [
     133500000.0,
@@ -342,22 +342,22 @@
     ],
     [
      "2026-12-28",
-     135500000.0
+     134400000.0
     ]
    ]
   },
   {
    "title": "Nhẫn trơn SJC (lượng)",
    "detail": "",
-   "value": "135.300.000 đ",
-   "change": "▼ -6,2%",
+   "value": "134.200.000 đ",
+   "change": "▼ -7,0%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "133.300.000 đ",
    "high": "144.300.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Nhẫn trơn SJC (lượng): 135.300.000 đ, ▼ -6,2% so với 09/10 (thấp nhất 133.300.000 đ, cao nhất 144.300.000 đ)",
+   "summary": "Nhẫn trơn SJC (lượng): 134.200.000 đ, ▼ -7,0% so với 09/10 (thấp nhất 133.300.000 đ, cao nhất 144.300.000 đ)",
    "step": false,
    "scale": [
     133300000.0,
@@ -686,22 +686,22 @@
     ],
     [
      "2026-12-28",
-     135300000.0
+     134200000.0
     ]
    ]
   },
   {
    "title": "Nhẫn trơn BTMC (lượng)",
    "detail": "",
-   "value": "134.400.000 đ",
-   "change": "▼ -6,5%",
+   "value": "134.100.000 đ",
+   "change": "▼ -6,7%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "133.300.000 đ",
    "high": "143.800.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Nhẫn trơn BTMC (lượng): 134.400.000 đ, ▼ -6,5% so với 09/10 (thấp nhất 133.300.000 đ, cao nhất 143.800.000 đ)",
+   "summary": "Nhẫn trơn BTMC (lượng): 134.100.000 đ, ▼ -6,7% so với 09/10 (thấp nhất 133.300.000 đ, cao nhất 143.800.000 đ)",
    "step": false,
    "scale": [
     133300000.0,
@@ -1030,22 +1030,22 @@
     ],
     [
      "2026-12-28",
-     134400000.0
+     134100000.0
     ]
    ]
   },
   {
    "title": "BẠC THỎI PHÚ QUÝ 999 1KILO",
    "detail": "Phú Quý",
-   "value": "42.373.227 đ",
-   "change": "▼ -26,6%",
+   "value": "41.679.896 đ",
+   "change": "▼ -27,8%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "34.799.913 đ",
    "high": "58.159.855 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "BẠC THỎI PHÚ QUÝ 999 1KILO (Phú Quý): 42.373.227 đ, ▼ -26,6% so với 09/10 (thấp nhất 34.799.913 đ, cao nhất 58.159.855 đ)",
+   "summary": "BẠC THỎI PHÚ QUÝ 999 1KILO (Phú Quý): 41.679.896 đ, ▼ -27,8% so với 09/10 (thấp nhất 34.799.913 đ, cao nhất 58.159.855 đ)",
    "step": false,
    "scale": [
     34799913.0,
@@ -1374,7 +1374,7 @@
     ],
     [
      "2026-12-28",
-     42373227.0
+     41679896.0
     ]
    ]
   }
