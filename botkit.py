@@ -1,4 +1,4 @@
-# botkit-sha256: 9a622735c2e49dfe7425751817a83253365a6f8b6eabb9a76a9672042c21e58e
+# botkit-sha256: 3c045542912e18906a4ff4ba33c5d4aebc3132895c831b24889b2641a328773c
 """botkit: the helpers every emailer bot needs, kept in one file.
 
 The original lives in tuongphanbase/emailer-dashboard (botkit.py). Every bot
@@ -31,6 +31,10 @@ What is here:
   scheduled runs hours late or drops them, so such a bot lists several
   times and each scheduled run asks daily_due(): the first run from the
   set hour (local time) does the day's job, the rest of the day skip.
+- save_digest() / add_digest_items(): the bot's part of the morning summary
+  email. Since 30/12/2026 most bots send no email of their own: they save
+  docs/digest.json, and emailer-dashboard's Daily Summary puts it in its
+  one morning email (summary_sources.py, source "digest").
 """
 
 import json
@@ -374,3 +378,82 @@ def save_json(path, data, *, indent=2, ensure_ascii=False, sort_keys=False,
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
+
+
+# --- The morning summary --------------------------------------------------------
+#
+# docs/digest.json holds what a bot wants in emailer-dashboard's morning email:
+#
+#   {"generated_at": "2026-12-30T23:10:00+00:00",   # UTC, when it was saved
+#    "note": "...",                                 # optional line under the section
+#    "link": ["Xem tất cả", "https://..."],          # optional link at the bottom
+#    "blocks": [...],                               # optional, as in summary_core.py:
+#                                                   #   table, tiles, chart, plus
+#                                                   #   lines {"lines": [...], "heading": ...}
+#    "items": [{"id", "title", "url", "meta", "image", "seen_at"}],   # optional list
+#    "text": [...]}                                 # optional plain-text lines
+#
+# A bot that runs once a day saves the whole section with save_digest(). A bot
+# that runs several times a day adds what is new with add_digest_items(): each
+# item keeps the time it was first seen, and the summary shows those from the
+# last day, so nothing is lost between two morning emails.
+
+DIGEST_FILE = os.path.join("docs", "digest.json")
+
+
+def _utc_now(now=None):
+    from datetime import datetime, timezone
+    return (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+
+
+def save_digest(*, blocks=None, items=None, text=None, note=None, link=None, path=DIGEST_FILE, now=None):
+    """Save the bot's section of the morning summary to docs/digest.json
+    (committed by the bot's workflow). Returns what was saved."""
+    data = {"generated_at": _utc_now(now).isoformat(timespec="seconds")}
+    if note:
+        data["note"] = note
+    if link:
+        data["link"] = list(link)
+    data["blocks"] = list(blocks or [])
+    data["items"] = list(items or [])
+    data["text"] = list(text or [])
+    save_json(path, data, trailing_newline=True)
+    return data
+
+
+def add_digest_items(new_items, *, keep_hours=36, max_items=300, note=None, link=None,
+                     path=DIGEST_FILE, now=None):
+    """Add new items to docs/digest.json, for a bot that runs several times a
+    day. An item is a dict with an "id" (and "title", "url", optional "meta",
+    "image"); one already there keeps its first "seen_at". Items first seen
+    more than keep_hours ago are dropped; the file is only written when its
+    items change. Returns the items now saved."""
+    from datetime import datetime, timedelta
+    now = _utc_now(now)
+    cutoff = now - timedelta(hours=keep_hours)
+    old = load_json(path, default=None) or {}
+
+    def seen(item):
+        try:
+            return datetime.fromisoformat(str(item.get("seen_at")))
+        except ValueError:
+            return None
+
+    kept = [i for i in old.get("items") or [] if isinstance(i, dict) and seen(i) and seen(i) >= cutoff]
+    ids = {str(i.get("id")) for i in kept}
+    stamp = now.isoformat(timespec="seconds")
+    for item in new_items:
+        key = str(item.get("id") or item.get("url") or item.get("title"))
+        if key in ids:
+            continue
+        ids.add(key)
+        kept.append({**item, "id": key, "seen_at": stamp})
+    kept = kept[-max_items:]
+    note, link = note or old.get("note"), list(link) if link else old.get("link")
+    if kept != old.get("items") or note != old.get("note") or link != old.get("link"):
+        # Saved only when something changed, so a bot that runs every half
+        # hour commits the file only when it has news.
+        save_digest(items=kept, note=note, link=link, blocks=old.get("blocks"), text=old.get("text"),
+                    path=path, now=now)
+    return kept
+

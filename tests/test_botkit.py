@@ -311,5 +311,39 @@ class DailyDue(unittest.TestCase):
         with open(out) as f:
             self.assertEqual(f.read().split(), ["due=true", "due=false"])
 
+
+class Digest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "docs", "digest.json")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def at(self, hour):
+        from datetime import datetime, timezone
+        return datetime(2026, 12, 30, hour, 0, tzinfo=timezone.utc)
+
+    def test_save_digest(self):
+        botkit.save_digest(blocks=[{"type": "lines", "lines": ["a"]}], text=["a"], note="n",
+                           link=("Xem", "https://x"), path=self.path, now=self.at(1))
+        data = botkit.load_json(self.path)
+        self.assertEqual(data["generated_at"], "2026-12-30T01:00:00+00:00")
+        self.assertEqual(data["blocks"][0]["lines"], ["a"])
+        self.assertEqual((data["note"], data["link"], data["items"]), ("n", ["Xem", "https://x"], []))
+
+    def test_items_keep_their_first_time_and_old_ones_go(self):
+        botkit.add_digest_items([{"id": 1, "title": "a"}], keep_hours=10, path=self.path, now=self.at(0))
+        botkit.add_digest_items([{"id": 1, "title": "a"}, {"id": 2, "title": "b"}], keep_hours=10,
+                                path=self.path, now=self.at(5))
+        items = botkit.load_json(self.path)["items"]
+        self.assertEqual([(i["id"], i["seen_at"][11:13]) for i in items], [("1", "00"), ("2", "05")])
+        botkit.add_digest_items([{"id": 2, "title": "b"}], keep_hours=10, path=self.path, now=self.at(6))
+        self.assertEqual(botkit.load_json(self.path)["generated_at"][11:13], "05")  # nothing new: not written
+        items = botkit.add_digest_items([], keep_hours=10, path=self.path, now=self.at(12))
+        self.assertEqual([i["id"] for i in items], ["2"])
+        self.assertEqual(botkit.load_json(self.path)["generated_at"][11:13], "12")
+
+
 if __name__ == "__main__":
     unittest.main()
