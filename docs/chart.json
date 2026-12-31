@@ -5,18 +5,18 @@
   {
    "title": "Vàng miếng SJC (lượng)",
    "detail": "",
-   "value": "133.200.000 đ",
-   "change": "▼ -8,0%",
+   "value": "133.100.000 đ",
+   "change": "▼ -8,1%",
    "tone": "bad",
    "since": "so với 09/10",
-   "low": "133.200.000 đ",
+   "low": "133.100.000 đ",
    "high": "144.800.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Vàng miếng SJC (lượng): 133.200.000 đ, ▼ -8,0% so với 09/10 (thấp nhất 133.200.000 đ, cao nhất 144.800.000 đ)",
+   "summary": "Vàng miếng SJC (lượng): 133.100.000 đ, ▼ -8,1% so với 09/10 (thấp nhất 133.100.000 đ, cao nhất 144.800.000 đ)",
    "step": false,
    "scale": [
-    133200000.0,
+    133100000.0,
     144800000.0
    ],
    "points": [
@@ -354,25 +354,25 @@
     ],
     [
      "2026-12-31",
-     133200000.0
+     133100000.0
     ]
    ]
   },
   {
    "title": "Nhẫn trơn SJC (lượng)",
    "detail": "",
-   "value": "133.000.000 đ",
-   "change": "▼ -7,8%",
+   "value": "132.900.000 đ",
+   "change": "▼ -7,9%",
    "tone": "bad",
    "since": "so với 09/10",
-   "low": "133.000.000 đ",
+   "low": "132.900.000 đ",
    "high": "144.300.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Nhẫn trơn SJC (lượng): 133.000.000 đ, ▼ -7,8% so với 09/10 (thấp nhất 133.000.000 đ, cao nhất 144.300.000 đ)",
+   "summary": "Nhẫn trơn SJC (lượng): 132.900.000 đ, ▼ -7,9% so với 09/10 (thấp nhất 132.900.000 đ, cao nhất 144.300.000 đ)",
    "step": false,
    "scale": [
-    133000000.0,
+    132900000.0,
     144300000.0
    ],
    "points": [
@@ -710,22 +710,22 @@
     ],
     [
      "2026-12-31",
-     133000000.0
+     132900000.0
     ]
    ]
   },
   {
    "title": "Nhẫn trơn BTMC (lượng)",
    "detail": "",
-   "value": "133.500.000 đ",
-   "change": "▼ -7,2%",
+   "value": "133.600.000 đ",
+   "change": "▼ -7,1%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "133.300.000 đ",
    "high": "143.800.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Nhẫn trơn BTMC (lượng): 133.500.000 đ, ▼ -7,2% so với 09/10 (thấp nhất 133.300.000 đ, cao nhất 143.800.000 đ)",
+   "summary": "Nhẫn trơn BTMC (lượng): 133.600.000 đ, ▼ -7,1% so với 09/10 (thấp nhất 133.300.000 đ, cao nhất 143.800.000 đ)",
    "step": false,
    "scale": [
     133300000.0,
@@ -1066,22 +1066,22 @@
     ],
     [
      "2026-12-31",
-     133500000.0
+     133600000.0
     ]
    ]
   },
   {
    "title": "BẠC THỎI PHÚ QUÝ 999 1KILO",
    "detail": "Phú Quý",
-   "value": "40.693.232 đ",
-   "change": "▼ -29,5%",
+   "value": "41.973.228 đ",
+   "change": "▼ -27,3%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "34.799.913 đ",
    "high": "58.159.855 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "BẠC THỎI PHÚ QUÝ 999 1KILO (Phú Quý): 40.693.232 đ, ▼ -29,5% so với 09/10 (thấp nhất 34.799.913 đ, cao nhất 58.159.855 đ)",
+   "summary": "BẠC THỎI PHÚ QUÝ 999 1KILO (Phú Quý): 41.973.228 đ, ▼ -27,3% so với 09/10 (thấp nhất 34.799.913 đ, cao nhất 58.159.855 đ)",
    "step": false,
    "scale": [
     34799913.0,
@@ -1422,7 +1422,7 @@
     ],
     [
      "2026-12-31",
-     40693232.0
+     41973228.0
     ]
    ]
   }
