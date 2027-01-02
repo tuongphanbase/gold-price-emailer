@@ -5,15 +5,15 @@
   {
    "title": "Vàng miếng SJC (lượng)",
    "detail": "",
-   "value": "133.100.000 đ",
-   "change": "▼ -8,1%",
+   "value": "133.500.000 đ",
+   "change": "▼ -7,8%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "133.100.000 đ",
    "high": "144.800.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Vàng miếng SJC (lượng): 133.100.000 đ, ▼ -8,1% so với 09/10 (thấp nhất 133.100.000 đ, cao nhất 144.800.000 đ)",
+   "summary": "Vàng miếng SJC (lượng): 133.500.000 đ, ▼ -7,8% so với 09/10 (thấp nhất 133.100.000 đ, cao nhất 144.800.000 đ)",
    "step": false,
    "scale": [
     133100000.0,
@@ -362,22 +362,22 @@
     ],
     [
      "2027-01-02",
-     133100000.0
+     133500000.0
     ]
    ]
   },
   {
    "title": "Nhẫn trơn SJC (lượng)",
    "detail": "",
-   "value": "132.900.000 đ",
-   "change": "▼ -7,9%",
+   "value": "133.300.000 đ",
+   "change": "▼ -7,6%",
    "tone": "bad",
    "since": "so với 09/10",
    "low": "132.900.000 đ",
    "high": "144.300.000 đ",
    "low_word": "thấp nhất",
    "high_word": "cao nhất",
-   "summary": "Nhẫn trơn SJC (lượng): 132.900.000 đ, ▼ -7,9% so với 09/10 (thấp nhất 132.900.000 đ, cao nhất 144.300.000 đ)",
+   "summary": "Nhẫn trơn SJC (lượng): 133.300.000 đ, ▼ -7,6% so với 09/10 (thấp nhất 132.900.000 đ, cao nhất 144.300.000 đ)",
    "step": false,
    "scale": [
     132900000.0,
@@ -726,7 +726,7 @@
     ],
     [
      "2027-01-02",
-     132900000.0
+     133300000.0
     ]
    ]
   },
